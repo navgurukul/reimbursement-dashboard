@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import supabase from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import {
   INVITABLE_ROLES,
   ORG_MANAGER_ROLES,
@@ -35,7 +35,8 @@ export async function POST(request: NextRequest) {
     const callerRole = await getOrgRole(caller.id, orgId);
     if (!callerRole || !ORG_MANAGER_ROLES.includes(callerRole)) return forbidden();
 
-    // Create invite link record
+    // Create invite link record (caller checked above; route has no user session client)
+    const supabase = getSupabaseAdmin();
     const { data: inviteLink, error } = await supabase
       .from("invite_links")
       .insert({

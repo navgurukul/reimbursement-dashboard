@@ -52,22 +52,14 @@ export default function InvitePage() {
       setCurrentUser(user);
 
       // Load invite link details
-      const { data: linkData, error: linkError } = await supabase
-        .from("invite_links")
-        .select(
-          `
-          *,
-          organization:organizations!org_id (
-            name,
-            slug
-          )
-        `
-        )
-        .eq("id", token)
-        .eq("is_active", true)
-        .single();
+      // Looked up on the server: visitors may not be signed in or in the org yet.
+      const res = await fetch(
+        `/api/invite/lookup?token=${encodeURIComponent(String(token))}`
+      );
+      const found = res.ok ? await res.json() : null;
+      const linkData = found?.type === "link" ? found.link : null;
 
-      if (linkError || !linkData) {
+      if (!linkData) {
         setError("Invalid or expired invite link");
         return;
       }

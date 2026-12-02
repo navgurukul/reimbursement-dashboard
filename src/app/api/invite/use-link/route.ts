@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import supabase from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
@@ -39,6 +39,10 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+
+    // The caller is authenticated above; the joins below write rows the caller's own RLS
+    // does not allow (membership via a link), so they use the service role.
+    const supabase = getSupabaseAdmin();
 
     // Check if link is valid
     const { data: inviteLink, error: linkError } = await supabase

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import supabase from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +12,19 @@ export async function POST(request: NextRequest) {
         { error: "Link ID, email, and user ID are required" },
         { status: 400 }
       );
+    }
+
+    // Runs without a session (right after sign-up), so the service role is used. Only accept
+    // a userId whose account has this email and was created in the last hour.
+    const supabase = getSupabaseAdmin();
+    const { data: authUser } = await supabase.auth.admin.getUserById(userId);
+    const createdAt = authUser?.user?.created_at ? new Date(authUser.user.created_at).getTime() : 0;
+    if (
+      !authUser?.user ||
+      authUser.user.email?.toLowerCase() !== String(email).toLowerCase() ||
+      Date.now() - createdAt > 60 * 60 * 1000
+    ) {
+      return NextResponse.json({ error: "Invalid sign-up" }, { status: 403 });
     }
 
     // Check if link is valid
