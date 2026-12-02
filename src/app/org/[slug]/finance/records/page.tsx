@@ -1988,7 +1988,7 @@ export default function PaymentRecords() {
       const voucherTypeName = exportBankType === "NGIDFC Current"
         ? "Expense IDFC"
         : exportBankType === "FCIDFC Current"
-          ? "Expense SBI FC"
+          ? "Expense IDFC FC"
           : "Expense";
 
       const expenseAmount = formatAmountValue(record.amount);
@@ -2287,7 +2287,7 @@ export default function PaymentRecords() {
       const voucherTypeName = exportBankType === "NGIDFC Current"
         ? "Expense IDFC"
         : exportBankType === "FCIDFC Current"
-          ? "Expense SBI FC"
+          ? "Expense IDFC FC"
           : "Expense";
 
       const expenseAmount = formatAmountValue(record.amount);
