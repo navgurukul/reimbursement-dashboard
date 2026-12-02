@@ -1,6 +1,6 @@
 // src/app/api/invite/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { invites } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { createSmtpTransport, smtpFrom } from "@/lib/server/smtp";
 import {
   INVITABLE_ROLES,
@@ -37,12 +37,13 @@ export async function POST(req: NextRequest) {
     if (!callerRole || !ORG_MANAGER_ROLES.includes(callerRole)) return forbidden();
 
 
-    // Create the invite in the database
-    const { data: inviteRow, error: inviteError } = await invites.create(
-      orgId,
-      email,
-      role
-    );
+    // Create the invite in the database (caller checked above; this route has no user session
+    // client, so the service role is used)
+    const { data: inviteRow, error: inviteError } = await getSupabaseAdmin()
+      .from("invites")
+      .insert([{ org_id: orgId, email, role }])
+      .select()
+      .single();
 
     if (inviteError || !inviteRow) {
       console.error("Error creating invite:", inviteError);

@@ -102,23 +102,14 @@ export function SignupForm({
 
     const loadInviteData = async () => {
       try {
-        // First, try to load as new invite link
-        const { data: linkData, error: linkError } = await supabase
-          .from("invite_links")
-          .select(
-            `
-            *,
-            organization:organizations!org_id (
-              name,
-              slug
-            )
-          `
-          )
-          .eq("id", token)
-          .eq("is_active", true)
-          .single();
+        // Visitors are not signed in yet, so the token is looked up on the server.
+        const res = await fetch(
+          `/api/invite/lookup?token=${encodeURIComponent(token)}`
+        );
+        const found = res.ok ? await res.json() : null;
+        const linkData = found?.type === "link" ? found.link : null;
 
-        if (linkData && !linkError) {
+        if (linkData) {
           // This is a new invite link
 
           // Check if link is expired
@@ -147,10 +138,9 @@ export function SignupForm({
         }
 
         // If new invite link failed, try old invite system
-        const { data: oldInviteData, error: oldInviteError } =
-          await invites.getById(token);
+        const oldInviteData = found?.type === "invite" ? found.invite : null;
 
-        if (oldInviteError || !oldInviteData) {
+        if (!oldInviteData) {
           setError("Invalid or expired invite.");
           return;
         }
