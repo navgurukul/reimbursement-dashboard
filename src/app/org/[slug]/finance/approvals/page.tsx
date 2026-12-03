@@ -6,7 +6,7 @@ import supabase from "@/lib/supabase";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, Filter, Loader2 } from "lucide-react";
+import { ChevronDown, Eye, Filter, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -43,6 +43,12 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 import { sendExpenseNotification } from "@/lib/notify";
 const formatCurrency = (amount: number) =>
@@ -84,7 +90,7 @@ const formatDateForLabel = (dateValue: string) => {
 const isDateWithinRange = (
   value: string | Date | null | undefined,
   mode: string,
-  startDate: string,
+  startDate: string | string[],
   endDate: string
 ) => {
   if (mode === "All Dates") return true;
@@ -93,16 +99,134 @@ const isDateWithinRange = (
   if (!dateValue) return false;
 
   if (mode === "Single Date") {
-    if (!startDate) return true;
-    return dateValue === startDate;
+    const selectedDates = Array.isArray(startDate)
+      ? startDate
+      : startDate
+        ? [startDate]
+        : [];
+    if (!selectedDates.length) return true;
+    return selectedDates.includes(dateValue);
   }
 
   if (mode === "Custom Date") {
-    if (!startDate || !endDate) return false;
-    return dateValue >= startDate && dateValue <= endDate;
+    const rangeStart = Array.isArray(startDate) ? startDate[0] : startDate;
+    if (!rangeStart || !endDate) return false;
+    return dateValue >= rangeStart && dateValue <= endDate;
   }
 
   return true;
+};
+
+type MultiSelectOption = { value: string; label: string };
+
+function ApprovalMultiSelect({
+  id,
+  allLabel,
+  options,
+  placeholder,
+  searchPlaceholder,
+  searchValue,
+  selected,
+  onChange,
+  onSearchChange,
+}: {
+  id: string;
+  allLabel: string;
+  options: MultiSelectOption[];
+  placeholder: string;
+  searchPlaceholder: string;
+  searchValue: string;
+  selected: string[];
+  onChange: (selected: string[]) => void;
+  onSearchChange: (value: string) => void;
+}) {
+  const displayOptions = [
+    ...options,
+    ...selected
+      .filter((value) => !options.some((option) => option.value === value))
+      .map((value) => ({ value, label: value })),
+  ];
+  const selectedLabels = displayOptions
+    .filter((option) => selected.includes(option.value))
+    .map((option) => option.label);
+  const triggerLabel =
+    selected.length === 0
+      ? placeholder
+      : selected.length === 1
+        ? selectedLabels[0] || selected[0]
+        : `${selected.length} selected`;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          className="mt-2 w-full justify-between font-normal"
+        >
+          <span className="truncate">{triggerLabel}</span>
+          <ChevronDown className="ml-2 size-4 shrink-0 opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-[var(--radix-dropdown-menu-trigger-width)]"
+      >
+        <Input
+          aria-label={searchPlaceholder}
+          placeholder={searchPlaceholder}
+          value={searchValue}
+          onChange={(event) => onSearchChange(event.target.value)}
+          onKeyDown={(event) => event.stopPropagation()}
+          className="mb-1"
+        />
+        <div className="max-h-56 overflow-y-auto">
+          <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent">
+            <Checkbox
+              checked={selected.length === 0}
+              onCheckedChange={() => onChange([])}
+            />
+            {allLabel}
+          </label>
+          {displayOptions
+            .filter((option) =>
+              option.label.toLowerCase().includes(searchValue.toLowerCase())
+            )
+            .map((option) => (
+              <label
+                key={option.value}
+                className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+              >
+                <Checkbox
+                  checked={selected.includes(option.value)}
+                  onCheckedChange={(checked) =>
+                    onChange(
+                      checked
+                        ? [...selected, option.value]
+                        : selected.filter((value) => value !== option.value)
+                    )
+                  }
+                />
+                {option.label}
+              </label>
+            ))}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const normalizeSelections = (value: unknown, allLabel: string): string[] => {
+  if (Array.isArray(value)) {
+    return value.filter(
+      (item): item is string =>
+        typeof item === "string" && item !== allLabel
+    );
+  }
+  return typeof value === "string" && value && value !== allLabel
+    ? [value]
+    : [];
 };
 
 export default function FinanceReview() {
@@ -130,18 +254,18 @@ export default function FinanceReview() {
     startDate: "",
   });
   const [filters, setFilters] = useState({
-    expenseType: "All Expense Type",
-    eventName: "All Events",
-    submittedBy: "All Submitters",
-    approvedBy: "All Approvers",
-    location: "All Locations",
-    uniqueId: "All Unique IDs",
+    expenseType: [] as string[],
+    eventName: [] as string[],
+    submittedBy: [] as string[],
+    approvedBy: [] as string[],
+    location: [] as string[],
+    uniqueId: [] as string[],
     minAmount: "",
     maxAmount: "",
     minActualAmount: "",
     maxActualAmount: "",
     dateMode: "All Dates",
-    startDate: "",
+    startDate: [] as string[] | string,
     endDate: "",
   });
 
@@ -154,7 +278,40 @@ export default function FinanceReview() {
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          if (parsed.filters) setFilters(parsed.filters);
+          if (parsed.filters) {
+            const savedFilters = parsed.filters;
+            setFilters((prev) => ({
+              ...prev,
+              ...savedFilters,
+              expenseType: normalizeSelections(
+                savedFilters.expenseType,
+                "All Expense Type"
+              ),
+              eventName: normalizeSelections(savedFilters.eventName, "All Events"),
+              submittedBy: normalizeSelections(
+                savedFilters.submittedBy,
+                "All Submitters"
+              ),
+              approvedBy: normalizeSelections(
+                savedFilters.approvedBy,
+                "All Approvers"
+              ),
+              location: normalizeSelections(
+                savedFilters.location,
+                "All Locations"
+              ),
+              uniqueId: normalizeSelections(
+                savedFilters.uniqueId,
+                "All Unique IDs"
+              ),
+              startDate:
+                savedFilters.dateMode === "Single Date"
+                  ? normalizeSelections(savedFilters.startDate, "none")
+                  : typeof savedFilters.startDate === "string"
+                    ? savedFilters.startDate
+                    : "",
+            }));
+          }
           if (parsed.searchQuery) setSearchQuery(parsed.searchQuery);
           if (parsed.filterOpen !== undefined) setFilterOpen(parsed.filterOpen);
         } catch (e) {
@@ -208,6 +365,20 @@ export default function FinanceReview() {
 
     return dates.sort((a, b) => a.localeCompare(b));
   }, [expenseList]);
+  const selectedDateValues = Array.isArray(filters.startDate)
+    ? filters.startDate
+    : filters.startDate
+      ? [filters.startDate]
+      : [];
+  const availableDateOptions = [
+    ...new Set([...singleDateOptions, ...selectedDateValues]),
+  ];
+  const singleDateModeLabel =
+    selectedDateValues.length === 1
+      ? `Single Date (${formatDateForLabel(selectedDateValues[0])})`
+      : selectedDateValues.length > 1
+        ? `Single Date (${selectedDateValues.length} selected)`
+        : "Single Date";
 
   const filteredExpenseList = useMemo(() => {
     const getActualAmount = (expense: any) => {
@@ -230,43 +401,43 @@ export default function FinanceReview() {
 
     return expenseList.filter((expense) => {
       if (
-        filters.expenseType !== "All Expense Type" &&
-        expense.expense_type !== filters.expenseType
+        filters.expenseType.length > 0 &&
+        !filters.expenseType.includes(expense.expense_type)
       ) {
         return false;
       }
 
       if (
-        filters.eventName !== "All Events" &&
-        (expense.event_title || "N/A") !== filters.eventName
+        filters.eventName.length > 0 &&
+        !filters.eventName.includes(expense.event_title || "N/A")
       ) {
         return false;
       }
 
       if (
-        filters.submittedBy !== "All Submitters" &&
-        (expense.creator_name || "") !== filters.submittedBy
+        filters.submittedBy.length > 0 &&
+        !filters.submittedBy.includes(expense.creator_name || "")
       ) {
         return false;
       }
 
       if (
-        filters.approvedBy !== "All Approvers" &&
-        (expense.approver_name || "") !== filters.approvedBy
+        filters.approvedBy.length > 0 &&
+        !filters.approvedBy.includes(expense.approver_name || "")
       ) {
         return false;
       }
 
       if (
-        filters.location !== "All Locations" &&
-        (expense.location || "") !== filters.location
+        filters.location.length > 0 &&
+        !filters.location.includes(expense.location || "")
       ) {
         return false;
       }
 
       if (
-        filters.uniqueId !== "All Unique IDs" &&
-        (expense.unique_id || "") !== filters.uniqueId
+        filters.uniqueId.length > 0 &&
+        !filters.uniqueId.includes(expense.unique_id || "")
       ) {
         return false;
       }
@@ -540,18 +711,18 @@ export default function FinanceReview() {
 
   const clearFilters = () => {
     setFilters({
-      expenseType: "All Expense Type",
-      eventName: "All Events",
-      submittedBy: "All Submitters",
-      approvedBy: "All Approvers",
-      location: "All Locations",
-      uniqueId: "All Unique IDs",
+      expenseType: [],
+      eventName: [],
+      submittedBy: [],
+      approvedBy: [],
+      location: [],
+      uniqueId: [],
       minAmount: "",
       maxAmount: "",
       minActualAmount: "",
       maxActualAmount: "",
       dateMode: "All Dates",
-      startDate: "",
+      startDate: [],
       endDate: "",
     });
     setSearchQuery({
@@ -642,114 +813,90 @@ export default function FinanceReview() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <Label htmlFor="approvals-filter-unique-id">Unique ID</Label>
-              <Select
-                value={filters.uniqueId || "All Unique IDs"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, uniqueId: v }))
+              <ApprovalMultiSelect
+                id="approvals-filter-unique-id"
+                allLabel="All Unique IDs"
+                options={uniqueIdOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Unique IDs"
+                searchPlaceholder="Search unique ID..."
+                searchValue={searchQuery.uniqueId}
+                selected={filters.uniqueId}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, uniqueId: selected }))
                 }
-              >
-                <SelectTrigger id="approvals-filter-unique-id" className="mt-2 w-full">
-                  <SelectValue placeholder="All Unique IDs" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search unique ID..."
-                  searchValue={searchQuery.uniqueId}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, uniqueId: v }))}
-                >
-                  <SelectItem value="All Unique IDs">All Unique IDs</SelectItem>
-                  {uniqueIdOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.uniqueId.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, uniqueId: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="approvals-filter-expense-type">Expense Type</Label>
-              <Select
-                value={filters.expenseType || "All Expense Type"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, expenseType: v }))
+              <ApprovalMultiSelect
+                id="approvals-filter-expense-type"
+                allLabel="All Expense Type"
+                options={expenseTypeOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Expense Type"
+                searchPlaceholder="Search expense type..."
+                searchValue={searchQuery.expenseType}
+                selected={filters.expenseType}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, expenseType: selected }))
                 }
-              >
-                <SelectTrigger id="approvals-filter-expense-type" className="mt-2 w-full">
-                  <SelectValue placeholder="All Expense Type" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search expense type..."
-                  searchValue={searchQuery.expenseType}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, expenseType: v }))}
-                >
-                  <SelectItem value="All Expense Type">All Expense Type</SelectItem>
-                  {expenseTypeOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.expenseType.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, expenseType: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="approvals-filter-event-name">Event Name</Label>
-              <Select
-                value={filters.eventName || "All Events"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, eventName: v }))
+              <ApprovalMultiSelect
+                id="approvals-filter-event-name"
+                allLabel="All Events"
+                options={eventNameOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Events"
+                searchPlaceholder="Search events..."
+                searchValue={searchQuery.eventName}
+                selected={filters.eventName}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, eventName: selected }))
                 }
-              >
-                <SelectTrigger id="approvals-filter-event-name" className="mt-2 w-full">
-                  <SelectValue placeholder="All Events" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search events..."
-                  searchValue={searchQuery.eventName}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, eventName: v }))}
-                >
-                  <SelectItem value="All Events">All Events</SelectItem>
-                  {eventNameOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.eventName.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, eventName: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="approvals-filter-location">Project of Expense</Label>
-              <Select
-                value={filters.location || "All Locations"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, location: v }))
+              <ApprovalMultiSelect
+                id="approvals-filter-location"
+                allLabel="All Projects"
+                options={locationOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Projects"
+                searchPlaceholder="Search projects..."
+                searchValue={searchQuery.location}
+                selected={filters.location}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, location: selected }))
                 }
-              >
-                <SelectTrigger id="approvals-filter-location" className="mt-2 w-full">
-                  <SelectValue placeholder="All Projects" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search projects..."
-                  searchValue={searchQuery.location}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, location: v }))}
-                >
-                  <SelectItem value="All Locations">All Projects</SelectItem>
-                  {locationOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.location.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, location: value }))
+                }
+              />
             </div>
 
             <div>
@@ -816,7 +963,18 @@ export default function FinanceReview() {
                     return {
                       ...prev,
                       dateMode: nextMode,
-                      startDate: nextMode === "All Dates" ? "" : prev.startDate,
+                      startDate:
+                        nextMode === "All Dates"
+                          ? []
+                          : nextMode === "Single Date"
+                            ? Array.isArray(prev.startDate)
+                              ? prev.startDate
+                              : prev.startDate
+                                ? [prev.startDate]
+                                : []
+                            : Array.isArray(prev.startDate)
+                              ? prev.startDate[0] || ""
+                              : prev.startDate,
                       endDate: nextMode === "Custom Date" ? prev.endDate : "",
                     };
                   })
@@ -828,39 +986,32 @@ export default function FinanceReview() {
                 <SelectContent>
                   <SelectItem value="All Dates">All Dates</SelectItem>
                   <SelectItem value="Single Date">
-                    {filters.startDate
-                      ? `Single Date (${formatDateForLabel(filters.startDate)})`
-                      : "Single Date"}
+                    {singleDateModeLabel}
                   </SelectItem>
                   <SelectItem value="Custom Date">Custom Date</SelectItem>
                 </SelectContent>
               </Select>
 
               {filters.dateMode === "Single Date" && (
-                <Select
-                  value={filters.startDate || "none"}
-                  onValueChange={(v) =>
-                    setFilters((prev) => ({ ...prev, startDate: v === "none" ? "" : v }))
+                <ApprovalMultiSelect
+                  id="approvals-filter-single-date"
+                  allLabel="All Dates"
+                  options={availableDateOptions.map((date) => ({
+                    value: date,
+                    label: formatDateForLabel(date),
+                  }))}
+                  placeholder="Select Date"
+                  searchPlaceholder="Search date..."
+                  searchValue={searchQuery.startDate}
+                  selected={selectedDateValues}
+                  onChange={(selected) => {
+                    setFilters((prev) => ({ ...prev, startDate: selected }));
+                    setSearchQuery((prev) => ({ ...prev, startDate: "" }));
+                  }}
+                  onSearchChange={(value) =>
+                    setSearchQuery((prev) => ({ ...prev, startDate: value }))
                   }
-                >
-                  <SelectTrigger className="mt-2 w-full" aria-label="Select date">
-                    <SelectValue placeholder="Select Date" />
-                  </SelectTrigger>
-                  <SelectContent
-                    searchPlaceholder="Search date..."
-                    searchValue={searchQuery.startDate}
-                    onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, startDate: v }))}
-                  >
-                    <SelectItem value="none">Select Date</SelectItem>
-                    {singleDateOptions
-                      .filter((dateValue) => formatDateForLabel(dateValue).toLowerCase().includes(searchQuery.startDate.toLowerCase()))
-                      .map((dateValue) => (
-                        <SelectItem key={dateValue} value={dateValue}>
-                          {formatDateForLabel(dateValue)}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                />
               )}
 
               {filters.dateMode === "Custom Date" && (
@@ -868,7 +1019,11 @@ export default function FinanceReview() {
                   <Input
                     type="date"
                     aria-label="Start date"
-                    value={filters.startDate}
+                    value={
+                      Array.isArray(filters.startDate)
+                        ? filters.startDate[0] || ""
+                        : filters.startDate
+                    }
                     onChange={(e) =>
                       setFilters((prev) => ({ ...prev, startDate: e.target.value }))
                     }
@@ -887,58 +1042,46 @@ export default function FinanceReview() {
 
             <div>
               <Label htmlFor="approvals-filter-submitted-by">Submitted By</Label>
-              <Select
-                value={filters.submittedBy || "All Submitters"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, submittedBy: v }))
+              <ApprovalMultiSelect
+                id="approvals-filter-submitted-by"
+                allLabel="All Submitters"
+                options={submittedByOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Submitters"
+                searchPlaceholder="Search submitter..."
+                searchValue={searchQuery.submittedBy}
+                selected={filters.submittedBy}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, submittedBy: selected }))
                 }
-              >
-                <SelectTrigger id="approvals-filter-submitted-by" className="mt-2 w-full">
-                  <SelectValue placeholder="All Submitters" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search submitter..."
-                  searchValue={searchQuery.submittedBy}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, submittedBy: v }))}
-                >
-                  <SelectItem value="All Submitters">All Submitters</SelectItem>
-                  {submittedByOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.submittedBy.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, submittedBy: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="approvals-filter-approved-by">Approved By</Label>
-              <Select
-                value={filters.approvedBy || "All Approvers"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, approvedBy: v }))
+              <ApprovalMultiSelect
+                id="approvals-filter-approved-by"
+                allLabel="All Approvers"
+                options={approvedByOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Approvers"
+                searchPlaceholder="Search approver..."
+                searchValue={searchQuery.approvedBy}
+                selected={filters.approvedBy}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, approvedBy: selected }))
                 }
-              >
-                <SelectTrigger id="approvals-filter-approved-by" className="mt-2 w-full">
-                  <SelectValue placeholder="All Approvers" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search approver..."
-                  searchValue={searchQuery.approvedBy}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, approvedBy: v }))}
-                >
-                  <SelectItem value="All Approvers">All Approvers</SelectItem>
-                  {approvedByOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.approvedBy.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, approvedBy: value }))
+                }
+              />
             </div>
           </div>
 

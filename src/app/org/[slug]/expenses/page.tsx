@@ -45,8 +45,10 @@ import {
   SearchX,
   FileSpreadsheet,
   FileText,
+  ChevronDown,
 } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useAuthStore } from "@/store/useAuthStore";
 import { ExpenseStatusBadge } from "@/components/ExpenseStatusBadge";
 import {
@@ -103,6 +105,113 @@ const formatCurrency = (amount: number) =>
     currency: "INR",
   }).format(amount);
 
+type MultiSelectOption = { value: string; label: string };
+
+function ExpenseMultiSelect({
+  id,
+  allLabel,
+  options,
+  placeholder,
+  searchPlaceholder,
+  searchValue,
+  selected,
+  onChange,
+  onSearchChange,
+}: {
+  id: string;
+  allLabel: string;
+  options: MultiSelectOption[];
+  placeholder: string;
+  searchPlaceholder: string;
+  searchValue: string;
+  selected: string[];
+  onChange: (selected: string[]) => void;
+  onSearchChange: (value: string) => void;
+}) {
+  const displayOptions = [
+    ...options,
+    ...selected
+      .filter((value) => !options.some((option) => option.value === value))
+      .map((value) => ({ value, label: value })),
+  ];
+  const selectedLabels = displayOptions
+    .filter((option) => selected.includes(option.value))
+    .map((option) => option.label);
+  const triggerLabel =
+    selected.length === 0
+      ? placeholder
+      : selectedLabels.length === 1
+        ? selectedLabels[0] || selected[0]
+        : `${selected.length} selected`;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          className="w-full justify-between font-normal"
+        >
+          <span className="truncate">{triggerLabel}</span>
+          <ChevronDown className="ml-2 size-4 shrink-0 opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-[var(--radix-dropdown-menu-trigger-width)]"
+      >
+        <Input
+          aria-label={searchPlaceholder}
+          placeholder={searchPlaceholder}
+          value={searchValue}
+          onChange={(event) => onSearchChange(event.target.value)}
+          onKeyDown={(event) => event.stopPropagation()}
+          className="mb-1"
+        />
+        <div className="max-h-56 overflow-y-auto">
+          <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent">
+            <Checkbox
+              checked={selected.length === 0}
+              onCheckedChange={() => onChange([])}
+            />
+            {allLabel}
+          </label>
+          {displayOptions
+            .filter((option) =>
+              option.label.toLowerCase().includes(searchValue.toLowerCase())
+            )
+            .map((option) => (
+              <label
+                key={option.value}
+                className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+              >
+                <Checkbox
+                  checked={selected.includes(option.value)}
+                  onCheckedChange={(checked) =>
+                    onChange(
+                      checked
+                        ? [...selected, option.value]
+                        : selected.filter((value) => value !== option.value)
+                    )
+                  }
+                />
+                {option.label}
+              </label>
+            ))}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const normalizeFilterSelections = (value: unknown): string[] => {
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === "string");
+  }
+  return typeof value === "string" && value ? [value] : [];
+};
+
 export default function ExpensesPage() {
   const router = useRouter();
   const { slug } = useParams();
@@ -132,18 +241,18 @@ export default function ExpensesPage() {
   const [activeTab, setActiveTab] = useState<"my" | "pending" | "all">("my");
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFiltersState] = useState({
-    expenseType: "",
+    expenseType: [] as string[],
     eventName: "",
-    projectOfExpense: "",
+    projectOfExpense: [] as string[],
     amountMin: "",
     amountMax: "",
-    dateFrom: "",
+    dateFrom: "" as string | string[],
     dateTo: "",
     dateMode: "ALL",
-    createdBy: "",
-    approver: "",
-    status: "",
-    uniqueId: "",
+    createdBy: [] as string[],
+    approver: [] as string[],
+    status: [] as string[],
+    uniqueId: [] as string[] | string,
   });
   const [searchQuery, setSearchQuery] = useState({
     expenseType: "",
@@ -160,6 +269,8 @@ export default function ExpensesPage() {
     statuses: [],
     creators: [],
     approvers: [],
+    uniqueIds: [],
+    dates: [],
   });
   const filterOptionsCache = useRef<Record<string, ExpenseFilterOptions>>({});
   const [navigatingEditId, setNavigatingEditId] = useState<string | null>(null);
@@ -207,7 +318,28 @@ export default function ExpensesPage() {
         const saved = sessionStorage.getItem(FILTERS_STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (parsed.filters) setFiltersState(parsed.filters);
+          if (parsed.filters) {
+            const savedFilters = parsed.filters;
+            setFiltersState((prev) => ({
+              ...prev,
+              ...savedFilters,
+              expenseType: normalizeFilterSelections(
+                savedFilters.expenseType ?? prev.expenseType
+              ),
+              projectOfExpense: normalizeFilterSelections(
+                savedFilters.projectOfExpense ?? prev.projectOfExpense
+              ),
+              status: normalizeFilterSelections(
+                savedFilters.status ?? prev.status
+              ),
+              createdBy: normalizeFilterSelections(
+                savedFilters.createdBy ?? prev.createdBy
+              ),
+              approver: normalizeFilterSelections(
+                savedFilters.approver ?? prev.approver
+              ),
+            }));
+          }
           if (parsed.searchQuery) setSearchQuery(parsed.searchQuery);
           if (parsed.showFilters !== undefined) setShowFilters(parsed.showFilters);
         }
@@ -278,6 +410,16 @@ export default function ExpensesPage() {
   const statusOptions = filterOptions.statuses;
   const creatorOptions = filterOptions.creators;
   const approverOptions = filterOptions.approvers;
+  const uniqueIdOptions = filterOptions.uniqueIds;
+  const dateOptions = filterOptions.dates;
+  const selectedDateValues = Array.isArray(filters.dateFrom)
+    ? filters.dateFrom
+    : filters.dateFrom
+      ? [filters.dateFrom]
+      : [];
+  const availableDateOptions = [
+    ...new Set([...dateOptions, ...selectedDateValues]),
+  ];
 
   // Which expenses each tab shows. Same rules as before, per role:
   //   member  -> only their own
@@ -557,15 +699,20 @@ export default function ExpensesPage() {
   }, [showFilters, orgId, userId, userRole, currentScope]);
 
   const hasActiveFilters = Boolean(
-    filters.expenseType ||
-    filters.projectOfExpense ||
-    filters.status ||
+    filters.expenseType.length ||
+    filters.projectOfExpense.length ||
+    filters.status.length ||
     filters.amountMin ||
     filters.amountMax ||
-    filters.createdBy ||
-    filters.approver ||
-    filters.uniqueId ||
-    (filters.dateMode !== OPTION_ALL && (filters.dateFrom || filters.dateTo))
+    filters.createdBy.length ||
+    filters.approver.length ||
+    (Array.isArray(filters.uniqueId)
+      ? filters.uniqueId.length
+      : filters.uniqueId) ||
+    (filters.dateMode === "SINGLE"
+      ? selectedDateValues.length > 0
+      : filters.dateMode === "CUSTOM" &&
+        (filters.dateFrom || filters.dateTo))
   );
 
   const getItemNumber = (index: number) => (currentPage - 1) * PER_PAGE + index + 1;
@@ -903,67 +1050,51 @@ export default function ExpensesPage() {
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div className={`space-y-1`}>
                       <Label htmlFor="exp-filter-type">Expense Type</Label>
-                      <Select
-                        value={filters.expenseType || OPTION_ALL}
-                        onValueChange={(v) =>
-                          setFilters({
-                            ...filters,
-                            expenseType: v === OPTION_ALL ? "" : v,
-                          })
+                      <ExpenseMultiSelect
+                        id="exp-filter-type"
+                        allLabel="All Expense Types"
+                        options={expenseTypeOptions.map((option) => ({
+                          value: option,
+                          label: option,
+                        }))}
+                        placeholder="Expense Type"
+                        searchPlaceholder="Search expense type..."
+                        searchValue={searchQuery.expenseType}
+                        selected={filters.expenseType}
+                        onChange={(selected) =>
+                          setFilters((prev) => ({ ...prev, expenseType: selected }))
                         }
-                      >
-                        <SelectTrigger id="exp-filter-type" className="w-full">
-                          <SelectValue placeholder="Expense Type" />
-                        </SelectTrigger>
-                        <SelectContent
-                          searchPlaceholder="Search expense type..."
-                          searchValue={searchQuery.expenseType}
-                          onSearchChange={(v) => setSearchQuery({ ...searchQuery, expenseType: v })}
-                        >
-                          <SelectItem value={OPTION_ALL}>
-                            All Expense Types
-                          </SelectItem>
-                          {expenseTypeOptions
-                            .filter((opt: string) => opt.toLowerCase().includes(searchQuery.expenseType.toLowerCase()))
-                            .map((opt: string) => (
-                              <SelectItem key={opt} value={opt}>
-                                {opt}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
+                        onSearchChange={(value) =>
+                          setSearchQuery((prev) => ({ ...prev, expenseType: value }))
+                        }
+                      />
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="exp-filter-project">Project of Expense</Label>
-                      <Select
-                        value={filters.projectOfExpense || OPTION_ALL}
-                        onValueChange={(v) =>
-                          setFilters({
-                            ...filters,
-                            projectOfExpense: v === OPTION_ALL ? "" : v,
-                          })
+                      <ExpenseMultiSelect
+                        id="exp-filter-project"
+                        allLabel="All Projects"
+                        options={locationOptions.map((option) => ({
+                          value: option,
+                          label: option,
+                        }))}
+                        placeholder="Project of Expense"
+                        searchPlaceholder="Search projects..."
+                        searchValue={searchQuery.projectOfExpense}
+                        selected={filters.projectOfExpense}
+                        onChange={(selected) =>
+                          setFilters((prev) => ({
+                            ...prev,
+                            projectOfExpense: selected,
+                          }))
                         }
-                      >
-                        <SelectTrigger id="exp-filter-project" className="w-full">
-                          <SelectValue placeholder="Project of Expense" />
-                        </SelectTrigger>
-                        <SelectContent
-                          searchPlaceholder="Search projects..."
-                          searchValue={searchQuery.projectOfExpense}
-                          onSearchChange={(v) => setSearchQuery({ ...searchQuery, projectOfExpense: v })}
-                        >
-                          <SelectItem value={OPTION_ALL}>
-                            All Projects
-                          </SelectItem>
-                          {locationOptions
-                            .filter((opt: string) => opt.toLowerCase().includes(searchQuery.projectOfExpense.toLowerCase()))
-                            .map((opt: string) => (
-                              <SelectItem key={opt} value={opt}>
-                                {opt}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
+                        onSearchChange={(value) =>
+                          setSearchQuery((prev) => ({
+                            ...prev,
+                            projectOfExpense: value,
+                          }))
+                        }
+                      />
                     </div>
                     {/* <div className="space-y-1">
                       <Label>Event</Label>
@@ -993,35 +1124,24 @@ export default function ExpensesPage() {
                     </div> */}
                     <div className="space-y-1">
                       <Label htmlFor="exp-filter-status">Status</Label>
-                      <Select
-                        value={filters.status || OPTION_ALL}
-                        onValueChange={(v) =>
-                          setFilters({
-                            ...filters,
-                            status: v === OPTION_ALL ? "" : v,
-                          })
+                      <ExpenseMultiSelect
+                        id="exp-filter-status"
+                        allLabel="All Statuses"
+                        options={statusOptions.map((option) => ({
+                          value: option,
+                          label: option,
+                        }))}
+                        placeholder="Status"
+                        searchPlaceholder="Search status..."
+                        searchValue={searchQuery.status}
+                        selected={filters.status}
+                        onChange={(selected) =>
+                          setFilters((prev) => ({ ...prev, status: selected }))
                         }
-                      >
-                        <SelectTrigger id="exp-filter-status" className="w-full">
-                          <SelectValue placeholder="Status" />
-                        </SelectTrigger>
-                        <SelectContent
-                          searchPlaceholder="Search status..."
-                          searchValue={searchQuery.status}
-                          onSearchChange={(v) => setSearchQuery({ ...searchQuery, status: v })}
-                        >
-                          <SelectItem value={OPTION_ALL}>
-                            All Statuses
-                          </SelectItem>
-                          {statusOptions
-                            .filter((opt: string) => opt.toLowerCase().includes(searchQuery.status.toLowerCase()))
-                            .map((opt: string) => (
-                              <SelectItem key={opt} value={opt}>
-                                {opt}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
+                        onSearchChange={(value) =>
+                          setSearchQuery((prev) => ({ ...prev, status: value }))
+                        }
+                      />
                     </div>
                     <div className="space-y-1">
                       <div className="grid grid-cols-2 gap-3">
@@ -1073,15 +1193,35 @@ export default function ExpensesPage() {
                       <Label htmlFor="exp-filter-date-mode">Date</Label>
                       <Select
                         value={filters.dateMode || OPTION_ALL}
-                        onValueChange={(v) =>
-                          setFilters({
-                            ...filters,
-                            dateMode: v,
-                            ...(v === OPTION_ALL
-                              ? { dateFrom: "", dateTo: "" }
-                              : v === "SINGLE"
-                                ? { dateTo: "" }
-                                : {}),
+                        onValueChange={(value) =>
+                          setFilters((prev) => {
+                            if (value === OPTION_ALL) {
+                              return {
+                                ...prev,
+                                dateMode: value,
+                                dateFrom: [],
+                                dateTo: "",
+                              };
+                            }
+                            if (value === "SINGLE") {
+                              return {
+                                ...prev,
+                                dateMode: value,
+                                dateFrom: Array.isArray(prev.dateFrom)
+                                  ? prev.dateFrom
+                                  : prev.dateFrom
+                                    ? [prev.dateFrom]
+                                    : [],
+                                dateTo: "",
+                              };
+                            }
+                            return {
+                              ...prev,
+                              dateMode: value,
+                              dateFrom: Array.isArray(prev.dateFrom)
+                                ? prev.dateFrom[0] || ""
+                                : prev.dateFrom,
+                            };
                           })
                         }
                       >
@@ -1102,14 +1242,31 @@ export default function ExpensesPage() {
                               : "From Date"}
                           </Label>
                           {filters.dateMode === "SINGLE" ? (
-                            <Input
+                            <ExpenseMultiSelect
                               id="exp-filter-date-from"
-                              type="date"
-                              value={filters.dateFrom}
-                              onChange={(e) =>
+                              allLabel="All Dates"
+                              options={availableDateOptions.map((date) => ({
+                                value: date,
+                                label: formatDate(date),
+                              }))}
+                              placeholder="Select Date"
+                              searchPlaceholder="Search date..."
+                              searchValue={searchQuery.dateFrom}
+                              selected={selectedDateValues}
+                              onChange={(selected) => {
                                 setFilters((prev) => ({
                                   ...prev,
-                                  dateFrom: e.target.value,
+                                  dateFrom: selected,
+                                }));
+                                setSearchQuery((prev) => ({
+                                  ...prev,
+                                  dateFrom: "",
+                                }));
+                              }}
+                              onSearchChange={(value) =>
+                                setSearchQuery((prev) => ({
+                                  ...prev,
+                                  dateFrom: value,
                                 }))
                               }
                             />
@@ -1118,7 +1275,11 @@ export default function ExpensesPage() {
                               id="exp-filter-date-from"
                               type="date"
                               placeholder="From"
-                              value={filters.dateFrom}
+                              value={
+                                Array.isArray(filters.dateFrom)
+                                  ? ""
+                                  : filters.dateFrom
+                              }
                               onChange={(e) =>
                                 setFilters((prev) => ({
                                   ...prev,
@@ -1150,81 +1311,72 @@ export default function ExpensesPage() {
 
                     <div className="space-y-1">
                       <Label htmlFor="exp-filter-created-by">Created By</Label>
-                      <Select
-                        value={filters.createdBy || OPTION_ALL}
-                        onValueChange={(v) =>
-                          setFilters({
-                            ...filters,
-                            createdBy: v === OPTION_ALL ? "" : v,
-                          })
+                      <ExpenseMultiSelect
+                        id="exp-filter-created-by"
+                        allLabel="All Created By"
+                        options={creatorOptions.map((option) => ({
+                          value: option.id,
+                          label: option.name,
+                        }))}
+                        placeholder="Created By"
+                        searchPlaceholder="Search creator..."
+                        searchValue={searchQuery.createdBy}
+                        selected={filters.createdBy}
+                        onChange={(selected) =>
+                          setFilters((prev) => ({ ...prev, createdBy: selected }))
                         }
-                      >
-                        <SelectTrigger id="exp-filter-created-by" className="w-full">
-                          <SelectValue placeholder="Created By" />
-                        </SelectTrigger>
-                        <SelectContent
-                          searchPlaceholder="Search creator..."
-                          searchValue={searchQuery.createdBy}
-                          onSearchChange={(v) => setSearchQuery({ ...searchQuery, createdBy: v })}
-                        >
-                          <SelectItem value={OPTION_ALL}>
-                            All Created By
-                          </SelectItem>
-                          {creatorOptions
-                            .filter((opt) => opt.name.toLowerCase().includes(searchQuery.createdBy.toLowerCase()))
-                            .map((opt) => (
-                              <SelectItem key={opt.id} value={opt.id}>
-                                {opt.name}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
+                        onSearchChange={(value) =>
+                          setSearchQuery((prev) => ({ ...prev, createdBy: value }))
+                        }
+                      />
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="exp-filter-unique-id">Unique ID</Label>
-                      <Input
+                      <ExpenseMultiSelect
                         id="exp-filter-unique-id"
-                        placeholder="Search unique ID..."
-                        value={filters.uniqueId}
-                        onChange={(e) =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            uniqueId: e.target.value,
-                          }))
+                        allLabel="All Unique IDs"
+                        options={uniqueIdOptions.map((option) => ({
+                          value: option,
+                          label: option,
+                        }))}
+                        placeholder="Unique ID"
+                        searchPlaceholder="Search unique ID..."
+                        searchValue={searchQuery.uniqueId}
+                        selected={
+                          Array.isArray(filters.uniqueId)
+                            ? filters.uniqueId
+                            : filters.uniqueId
+                              ? [filters.uniqueId]
+                              : []
+                        }
+                        onChange={(selected) =>
+                          setFilters((prev) => ({ ...prev, uniqueId: selected }))
+                        }
+                        onSearchChange={(value) =>
+                          setSearchQuery((prev) => ({ ...prev, uniqueId: value }))
                         }
                       />
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="exp-filter-approver">Approver</Label>
-                      <Select
-                        value={filters.approver || OPTION_ALL}
-                        onValueChange={(v) =>
-                          setFilters({
-                            ...filters,
-                            approver: v === OPTION_ALL ? "" : v,
-                          })
+                      <ExpenseMultiSelect
+                        id="exp-filter-approver"
+                        allLabel="All Approvers"
+                        options={approverOptions.map((option) => ({
+                          value: option.id,
+                          label: option.name,
+                        }))}
+                        placeholder="Approver"
+                        searchPlaceholder="Search approver..."
+                        searchValue={searchQuery.approver}
+                        selected={filters.approver}
+                        onChange={(selected) =>
+                          setFilters((prev) => ({ ...prev, approver: selected }))
                         }
-                      >
-                        <SelectTrigger id="exp-filter-approver" className="w-full">
-                          <SelectValue placeholder="Approver" />
-                        </SelectTrigger>
-                        <SelectContent
-                          searchPlaceholder="Search approver..."
-                          searchValue={searchQuery.approver}
-                          onSearchChange={(v) => setSearchQuery({ ...searchQuery, approver: v })}
-                        >
-                          <SelectItem value={OPTION_ALL}>
-                            All Approvers
-                          </SelectItem>
-                          {approverOptions
-                            .filter((opt) => opt.name.toLowerCase().includes(searchQuery.approver.toLowerCase()))
-                            .map((opt) => (
-                              <SelectItem key={opt.id} value={opt.id}>
-                                {opt.name}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
+                        onSearchChange={(value) =>
+                          setSearchQuery((prev) => ({ ...prev, approver: value }))
+                        }
+                      />
                     </div>
                   </div>
                   <div className="flex flex-wrap justify-end gap-2">
@@ -1232,18 +1384,18 @@ export default function ExpensesPage() {
                       variant="outline"
                       onClick={() => {
                         setFilters({
-                          expenseType: "",
+                          expenseType: [],
                           eventName: "",
-                          projectOfExpense: "",
+                          projectOfExpense: [],
                           amountMin: "",
                           amountMax: "",
-                          dateFrom: "",
+                          dateFrom: [],
                           dateTo: "",
                           dateMode: OPTION_ALL,
-                          createdBy: "",
-                          approver: "",
-                          status: "",
-                          uniqueId: "",
+                          createdBy: [],
+                          approver: [],
+                          status: [],
+                          uniqueId: [],
                         });
                         setSearchQuery({
                           expenseType: "",

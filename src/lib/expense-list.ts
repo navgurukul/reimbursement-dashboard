@@ -20,23 +20,23 @@ export type ExpenseListScope =
   | "org"; // every expense in the org (admin/owner "All")
 
 export interface ExpenseListFilters {
-  expenseType?: string;
-  projectOfExpense?: string;
-  status?: string;
+  expenseType?: string[];
+  projectOfExpense?: string[];
+  status?: string[];
   amountMin?: string;
   amountMax?: string;
   /** "ALL" | "SINGLE" | "CUSTOM" */
   dateMode?: string;
-  /** YYYY-MM-DD */
-  dateFrom?: string;
+  /** YYYY-MM-DD; SINGLE mode accepts multiple selected dates. */
+  dateFrom?: string | string[];
   /** YYYY-MM-DD */
   dateTo?: string;
   /** creator user_id */
-  createdBy?: string;
+  createdBy?: string[];
   /** approver user_id */
-  approver?: string;
-  /** partial, case-insensitive match on unique_id */
-  uniqueId?: string;
+  approver?: string[];
+  /** Exact selected ids, or a legacy partial search string from saved filters. */
+  uniqueId?: string[] | string;
 }
 
 export interface ExpenseFilterOptions {
@@ -45,6 +45,8 @@ export interface ExpenseFilterOptions {
   statuses: string[];
   creators: { id: string; name: string }[];
   approvers: { id: string; name: string }[];
+  uniqueIds: string[];
+  dates: string[];
 }
 
 export interface ExpenseStatusCounts {
@@ -92,33 +94,47 @@ export function applyExpenseScope(
 
 export function applyExpenseFilters(query: any, filters: ExpenseListFilters) {
   let q = query;
-  if (filters.expenseType) q = q.eq("expense_type", filters.expenseType);
-  if (filters.projectOfExpense) q = q.eq("location", filters.projectOfExpense);
-  if (filters.status) q = q.eq("status", filters.status);
+  if (filters.expenseType?.length) q = q.in("expense_type", filters.expenseType);
+  if (filters.projectOfExpense?.length) q = q.in("location", filters.projectOfExpense);
+  if (filters.status?.length) q = q.in("status", filters.status);
 
   const min = toNumber(filters.amountMin);
   const max = toNumber(filters.amountMax);
   if (min !== undefined) q = q.gte("amount", min);
   if (max !== undefined) q = q.lte("amount", max);
 
-  if (filters.dateMode === "SINGLE" && filters.dateFrom) {
-    q = q.eq("date", filters.dateFrom);
+  if (filters.dateMode === "SINGLE") {
+    const dates = Array.isArray(filters.dateFrom)
+      ? filters.dateFrom
+      : filters.dateFrom
+        ? [filters.dateFrom]
+        : [];
+    if (dates.length) q = q.in("date", dates);
   } else if (filters.dateMode === "CUSTOM") {
-    if (filters.dateFrom) q = q.gte("date", filters.dateFrom);
+    const dateFrom = Array.isArray(filters.dateFrom)
+      ? filters.dateFrom[0]
+      : filters.dateFrom;
+    if (dateFrom) q = q.gte("date", dateFrom);
     if (filters.dateTo) q = q.lte("date", filters.dateTo);
   }
 
   // Ids only: values saved by the old page were names, which would make
   // Postgres reject the whole query.
-  if (filters.createdBy && UUID_RE.test(filters.createdBy)) {
-    q = q.eq("user_id", filters.createdBy);
+  const creatorIds = filters.createdBy?.filter((id) => UUID_RE.test(id));
+  if (creatorIds?.length) {
+    q = q.in("user_id", creatorIds);
   }
-  if (filters.approver && UUID_RE.test(filters.approver)) {
-    q = q.eq("approver_id", filters.approver);
+  const approverIds = filters.approver?.filter((id) => UUID_RE.test(id));
+  if (approverIds?.length) {
+    q = q.in("approver_id", approverIds);
   }
 
-  const uid = filters.uniqueId?.trim();
-  if (uid) q = q.ilike("unique_id", `%${escapeLike(uid)}%`);
+  if (Array.isArray(filters.uniqueId)) {
+    if (filters.uniqueId.length) q = q.in("unique_id", filters.uniqueId);
+  } else {
+    const uid = filters.uniqueId?.trim();
+    if (uid) q = q.ilike("unique_id", `%${escapeLike(uid)}%`);
+  }
 
   return q;
 }
@@ -302,40 +318,57 @@ export async function fetchExpenseStatusCounts(
 }
 
 /**
- * Values for the filter dropdowns. Uses the `get_expense_filter_options`
- * database function (one small response). If that function has not been
- * created yet, falls back to reading just the five small columns it needs.
+ * Values for the filter dropdowns. Uses database functions for compact
+ * responses. If either function has not been created yet, reads the needed
+ * columns as a fallback.
  */
 export async function fetchExpenseFilterOptions(
   orgId: string,
   userId: string,
   scope: ExpenseListScope
 ): Promise<ExpenseFilterOptions> {
-  const { data, error } = await supabase.rpc("get_expense_filter_options", {
-    p_org_id: orgId,
-    p_scope: scope,
-    p_user_id: userId,
-  });
+  const [optionsResult, uniqueIdsResult, datesResult] = await Promise.all([
+    supabase.rpc("get_expense_filter_options", {
+      p_org_id: orgId,
+      p_scope: scope,
+      p_user_id: userId,
+    }),
+    supabase.rpc("get_expense_unique_id_options", {
+      p_org_id: orgId,
+      p_scope: scope,
+      p_user_id: userId,
+    }),
+    supabase.rpc("get_expense_date_options", {
+      p_org_id: orgId,
+      p_scope: scope,
+      p_user_id: userId,
+    }),
+  ]);
+  const { data, error } = optionsResult;
+  const { data: uniqueIds, error: uniqueIdsError } = uniqueIdsResult;
+  const { data: dates, error: datesError } = datesResult;
 
-  if (!error && data) {
+  if (!error && data && !uniqueIdsError && !datesError) {
     return {
       expenseTypes: data.expense_types ?? [],
       locations: data.locations ?? [],
       statuses: data.statuses ?? [],
       creators: data.creators ?? [],
       approvers: data.approvers ?? [],
+      uniqueIds: uniqueIds ?? [],
+      dates: dates ?? [],
     };
   }
 
   console.warn(
-    "get_expense_filter_options unavailable, using fallback:",
-    (error as any)?.message
+    "Expense filter option RPC unavailable, using fallback:",
+    (error || uniqueIdsError || datesError)?.message
   );
 
   const { data: rows } = await fetchAllPagedRows<any>((from, to) => {
     let query: any = supabase
       .from("expense_new")
-      .select("expense_type, location, status, user_id, approver_id");
+      .select("expense_type, location, status, user_id, approver_id, unique_id, date");
     query = applyExpenseScope(query, scope, orgId, userId);
     return query.order("id", { ascending: true }).range(from, to);
   });
@@ -361,5 +394,7 @@ export async function fetchExpenseFilterOptions(
     statuses: distinct(list.map((r) => r.status)),
     creators: people(creatorIds),
     approvers: people(approverIds),
+    uniqueIds: distinct(list.map((r) => r.unique_id)),
+    dates: distinct(list.map((r) => r.date)),
   };
 }

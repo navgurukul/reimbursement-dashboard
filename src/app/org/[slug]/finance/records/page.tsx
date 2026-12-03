@@ -21,6 +21,7 @@ import {
   Tag,
   CheckCircle,
   Loader2,
+  ChevronDown,
 } from "lucide-react";
 import {
   Table,
@@ -58,6 +59,11 @@ import {
 } from "@/lib/payment-records";
 import { isExportEnabled, recordsPerPage } from "@/lib/features";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -150,6 +156,121 @@ const bankRefNumbers = (rows: any[], bank: string) => {
   return map;
 };
 
+type MultiSelectOption = { value: string; label: string };
+
+function RecordsMultiSelect({
+  id,
+  allLabel,
+  options,
+  placeholder,
+  searchPlaceholder,
+  searchValue,
+  selected,
+  onChange,
+  onSearchChange,
+}: {
+  id: string;
+  allLabel: string;
+  options: MultiSelectOption[];
+  placeholder: string;
+  searchPlaceholder: string;
+  searchValue: string;
+  selected: string[];
+  onChange: (selected: string[]) => void;
+  onSearchChange: (value: string) => void;
+}) {
+  const displayOptions = [
+    ...options,
+    ...selected
+      .filter((value) => !options.some((option) => option.value === value))
+      .map((value) => ({ value, label: value })),
+  ];
+  const selectedLabels = displayOptions
+    .filter((option) => selected.includes(option.value))
+    .map((option) => option.label);
+  const triggerLabel =
+    selected.length === 0
+      ? placeholder
+      : selected.length === 1
+        ? selectedLabels[0] || selected[0]
+        : `${selected.length} selected`;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          className="mt-2 w-full justify-between font-normal"
+        >
+          <span className="truncate">{triggerLabel}</span>
+          <ChevronDown className="ml-2 size-4 shrink-0 opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-[var(--radix-dropdown-menu-trigger-width)]"
+      >
+        <Input
+          aria-label={searchPlaceholder}
+          placeholder={searchPlaceholder}
+          value={searchValue}
+          onChange={(event) => onSearchChange(event.target.value)}
+          onKeyDown={(event) => event.stopPropagation()}
+          className="mb-1"
+        />
+        <div className="max-h-56 overflow-y-auto">
+          <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent">
+            <Checkbox
+              checked={selected.length === 0}
+              onCheckedChange={() => onChange([])}
+            />
+            {allLabel}
+          </label>
+          {displayOptions
+            .filter((option) =>
+              option.label.toLowerCase().includes(searchValue.toLowerCase())
+            )
+            .map((option) => (
+              <label
+                key={option.value}
+                className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+              >
+                <Checkbox
+                  checked={selected.includes(option.value)}
+                  onCheckedChange={(checked) =>
+                    onChange(
+                      checked
+                        ? [...selected, option.value]
+                        : selected.filter((value) => value !== option.value)
+                    )
+                  }
+                />
+                {option.label}
+              </label>
+            ))}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const normalizeSelections = (value: unknown, allLabel: string): string[] => {
+  if (Array.isArray(value)) {
+    return value.filter(
+      (item): item is string =>
+        typeof item === "string" && item !== allLabel
+    );
+  }
+  return typeof value === "string" && value && value !== allLabel
+    ? [value]
+    : [];
+};
+
+const hasSelections = (value: string | string[]) =>
+  Array.isArray(value) ? value.length > 0 : Boolean(value);
+
 export default function PaymentRecords() {
   const RECORDS_PER_PAGE = recordsPerPage;
   // Full mode: every paid record (~19k). Loaded only when filters, exports or
@@ -196,52 +317,52 @@ export default function PaymentRecords() {
     paidByBank: "",
   });
   const [filters, setFilters] = useState({
-    expenseType: "All Expense Type",
-    eventName: "All Events",
-    createdBy: "All Creators",
-    email: "All Emails",
-    uniqueId: "All Unique IDs",
-    location: "All Locations",
-    bills: "All Receipt/Voucher",
-    utr: "All UTRs",
-    startDate: "",
+    expenseType: [] as string[],
+    eventName: [] as string[],
+    createdBy: [] as string[],
+    email: [] as string[],
+    uniqueId: [] as string[],
+    location: [] as string[],
+    bills: [] as string[],
+    utr: [] as string[],
+    startDate: "" as string | string[],
     endDate: "",
     dateMode: "All Dates",
-    paidStartDate: "",
+    paidStartDate: "" as string | string[],
     paidEndDate: "",
     paidDateMode: "All Dates",
     minAmount: "",
     maxAmount: "",
     minActualAmount: "",
     maxActualAmount: "",
-    tdsDeduction: "All TDS Deductions",
-    securityDeposit: "All Security Deposits",
-    paidByBank: "All Banks",
+    tdsDeduction: [] as string[],
+    securityDeposit: [] as string[],
+    paidByBank: [] as string[],
   });
 
   // Is any filter actually narrowing the list? (Fast mode can't apply
   // filters, so an active filter switches the table to full mode.)
   const filtersActive =
-    filters.expenseType !== "All Expense Type" ||
-    filters.eventName !== "All Events" ||
-    filters.createdBy !== "All Creators" ||
-    filters.email !== "All Emails" ||
-    filters.uniqueId !== "All Unique IDs" ||
-    filters.location !== "All Locations" ||
-    filters.bills === "Receipt" ||
-    filters.bills === "Voucher" ||
-    filters.paidByBank !== "All Banks" ||
-    (Boolean(filters.utr) && filters.utr !== "All UTRs") ||
+    filters.expenseType.length > 0 ||
+    filters.eventName.length > 0 ||
+    filters.createdBy.length > 0 ||
+    filters.email.length > 0 ||
+    filters.uniqueId.length > 0 ||
+    filters.location.length > 0 ||
+    filters.bills.length > 0 ||
+    filters.paidByBank.length > 0 ||
+    filters.utr.length > 0 ||
     (filters.dateMode !== "All Dates" &&
-      !(filters.dateMode === "Single Date" && !filters.startDate)) ||
+      !(filters.dateMode === "Single Date" && !hasSelections(filters.startDate))) ||
     (filters.paidDateMode !== "All Dates" &&
-      !(filters.paidDateMode === "Single Date" && !filters.paidStartDate)) ||
+      !(filters.paidDateMode === "Single Date" &&
+        !hasSelections(filters.paidStartDate))) ||
     filters.minAmount !== "" ||
     filters.maxAmount !== "" ||
     filters.minActualAmount !== "" ||
     filters.maxActualAmount !== "" ||
-    filters.tdsDeduction !== "All TDS Deductions" ||
-    filters.securityDeposit !== "All Security Deposits";
+    filters.tdsDeduction.length > 0 ||
+    filters.securityDeposit.length > 0;
 
   // Table loading state for whichever mode is on screen.
   const loading = fullMode ? false : filtersActive ? fullStatus !== "error" : pageLoading;
@@ -256,7 +377,58 @@ export default function PaymentRecords() {
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          setFilters(parsed.filters || parsed);
+          const savedFilters = parsed.filters || parsed;
+          setFilters((prev) => ({
+            ...prev,
+            ...savedFilters,
+            expenseType: normalizeSelections(
+              savedFilters.expenseType,
+              "All Expense Type"
+            ),
+            eventName: normalizeSelections(savedFilters.eventName, "All Events"),
+            createdBy: normalizeSelections(
+              savedFilters.createdBy,
+              "All Creators"
+            ),
+            email: normalizeSelections(savedFilters.email, "All Emails"),
+            uniqueId: normalizeSelections(
+              savedFilters.uniqueId,
+              "All Unique IDs"
+            ),
+            location: normalizeSelections(
+              savedFilters.location,
+              "All Locations"
+            ),
+            bills: normalizeSelections(
+              savedFilters.bills,
+              "All Receipt/Voucher"
+            ),
+            utr: normalizeSelections(savedFilters.utr, "All UTRs"),
+            startDate:
+              savedFilters.dateMode === "Single Date"
+                ? normalizeSelections(savedFilters.startDate, "none")
+                : typeof savedFilters.startDate === "string"
+                  ? savedFilters.startDate
+                  : "",
+            paidStartDate:
+              savedFilters.paidDateMode === "Single Date"
+                ? normalizeSelections(savedFilters.paidStartDate, "none")
+                : typeof savedFilters.paidStartDate === "string"
+                  ? savedFilters.paidStartDate
+                  : "",
+            paidByBank: normalizeSelections(
+              savedFilters.paidByBank,
+              "All Banks"
+            ),
+            tdsDeduction: normalizeSelections(
+              savedFilters.tdsDeduction,
+              "All TDS Deductions"
+            ),
+            securityDeposit: normalizeSelections(
+              savedFilters.securityDeposit,
+              "All Security Deposits"
+            ),
+          }));
           if (parsed.filterOpen !== undefined) {
             setFilterOpen(parsed.filterOpen);
           }
@@ -636,19 +808,25 @@ export default function PaymentRecords() {
   const isDateWithinRange = (
     value: string | Date | null | undefined,
     mode: string,
-    start: string,
+    start: string | string[],
     end: string
   ) => {
     if (mode === "All Dates") return true;
     const dateValue = toDateOnly(value);
     if (!dateValue) return false;
     if (mode === "Single Date") {
-      if (!start) return true;
-      return dateValue === start;
+      const selectedDates = Array.isArray(start)
+        ? start
+        : start
+          ? [start]
+          : [];
+      if (!selectedDates.length) return true;
+      return selectedDates.includes(dateValue);
     }
     if (mode === "Custom Date") {
-      if (!start || !end) return false;
-      return dateValue >= start && dateValue <= end;
+      const rangeStart = Array.isArray(start) ? start[0] : start;
+      if (!rangeStart || !end) return false;
+      return dateValue >= rangeStart && dateValue <= end;
     }
     return true;
   };
@@ -699,50 +877,63 @@ export default function PaymentRecords() {
   const getAllTabFilteredRecords = () => {
     return records.filter((r: any) => {
       if (
-        filters.expenseType !== "All Expense Type" &&
-        r.expense_type !== filters.expenseType
+        filters.expenseType.length > 0 &&
+        !filters.expenseType.includes(r.expense_type)
       )
         return false;
       if (
-        filters.eventName !== "All Events" &&
-        (r.event_title || "N/A") !== filters.eventName
+        filters.eventName.length > 0 &&
+        !filters.eventName.includes(r.event_title || "N/A")
       )
         return false;
       if (
-        filters.createdBy !== "All Creators" &&
-        r.creator_email !== filters.createdBy
+        filters.createdBy.length > 0 &&
+        !filters.createdBy.includes(r.creator_email)
       )
         return false;
-      if (filters.email !== "All Emails" && r.creator_email !== filters.email)
+      if (filters.email.length > 0 && !filters.email.includes(r.creator_email))
         return false;
       if (
-        filters.uniqueId !== "All Unique IDs" &&
-        (r.unique_id || "") !== filters.uniqueId
+        filters.uniqueId.length > 0 &&
+        !filters.uniqueId.includes(r.unique_id || "")
       )
         return false;
       if (
-        filters.location !== "All Locations" &&
-        (r.location || "") !== filters.location
+        filters.location.length > 0 &&
+        !filters.location.includes(r.location || "")
       )
         return false;
-      if (filters.bills !== "All Receipt/Voucher") {
-        if (filters.bills === "Receipt" && !r.receipt) return false;
-        if (filters.bills === "Voucher" && !r.hasVoucher) return false;
+      if (
+        filters.bills.length > 0 &&
+        !filters.bills.some(
+          (bill) =>
+            (bill === "Receipt" && Boolean(r.receipt)) ||
+            (bill === "Voucher" && Boolean(r.hasVoucher))
+        )
+      ) {
+        return false;
       }
       if (
-        filters.paidByBank !== "All Banks" &&
-        (r.paid_by_bank || "") !== filters.paidByBank
-      )
-        return false;
-      if (filters.utr && filters.utr !== "All UTRs") {
-        if (filters.utr === "Has" && !r.utr) return false;
-        if (filters.utr === "None" && r.utr) return false;
-        if (
-          filters.utr !== "Has" &&
-          filters.utr !== "None" &&
-          (r.utr || "") !== filters.utr
+        filters.paidByBank.length > 0 &&
+        !filters.paidByBank.some((bank) =>
+          bank === "No Bank Records (Not paid by bank)"
+            ? !(r.paid_by_bank || "").trim()
+            : (r.paid_by_bank || "").trim() === bank
         )
-          return false;
+      ) {
+        return false;
+      }
+      if (
+        filters.utr.length > 0 &&
+        !filters.utr.some((utr) =>
+          utr === "Has"
+            ? Boolean(r.utr)
+            : utr === "None"
+              ? !r.utr
+              : (r.utr || "") === utr
+        )
+      ) {
+        return false;
       }
       if (!isDateWithinRange(r.date, filters.dateMode, filters.startDate, filters.endDate))
         return false;
@@ -774,22 +965,22 @@ export default function PaymentRecords() {
         return false;
       }
       if (
-        filters.tdsDeduction !== "All TDS Deductions" &&
-        !(
-          (filters.tdsDeduction === "N/A" && !hasTdsDeduction(r)) ||
-          (filters.tdsDeduction !== "N/A" &&
-            filters.tdsDeduction === getTdsDeductionOptionValue(r))
+        filters.tdsDeduction.length > 0 &&
+        !filters.tdsDeduction.some((option) =>
+          option === "N/A"
+            ? !hasTdsDeduction(r)
+            : option === getTdsDeductionOptionValue(r)
         )
       ) {
         return false;
       }
       const securityDepositAmount = getSecurityDepositAmount(r);
       if (
-        filters.securityDeposit !== "All Security Deposits" &&
-        !(
-          (filters.securityDeposit === "N/A" && !hasSecurityDeposit(r)) ||
-          (filters.securityDeposit !== "N/A" &&
-            securityDepositAmount === Number(filters.securityDeposit))
+        filters.securityDeposit.length > 0 &&
+        !filters.securityDeposit.some((option) =>
+          option === "N/A"
+            ? !hasSecurityDeposit(r)
+            : securityDepositAmount === Number(option)
         )
       ) {
         return false;
@@ -1393,6 +1584,22 @@ export default function PaymentRecords() {
     });
     return Array.from(uniqueDates).sort((a, b) => a.localeCompare(b));
   }, [activeTabRecords]);
+  const selectedExpenseDates = Array.isArray(filters.startDate)
+    ? filters.startDate
+    : filters.startDate
+      ? [filters.startDate]
+      : [];
+  const availableExpenseDateOptions = [
+    ...new Set([...dateOfExpenseOptions, ...selectedExpenseDates]),
+  ];
+  const selectedPaidDates = Array.isArray(filters.paidStartDate)
+    ? filters.paidStartDate
+    : filters.paidStartDate
+      ? [filters.paidStartDate]
+      : [];
+  const availablePaidDateOptions = [
+    ...new Set([...paidDateFilterOptions, ...selectedPaidDates]),
+  ];
   const tdsDeductionOptions = useMemo(
     () =>
       Array.from(
@@ -1434,8 +1641,10 @@ export default function PaymentRecords() {
   );
   const utrValues = Array.from(
     new Set(
-      (filters.uniqueId && filters.uniqueId !== "All Unique IDs"
-        ? records.filter((r: any) => (r.unique_id || "") === filters.uniqueId)
+      (filters.uniqueId.length > 0
+        ? records.filter((r: any) =>
+            filters.uniqueId.includes(r.unique_id || "")
+          )
         : records
       )
         .map((r: any) => (r.utr || "").toString().trim())
@@ -1451,53 +1660,63 @@ export default function PaymentRecords() {
         if ((r.paid_by_bank || "") !== expected) return false;
       }
       if (
-        filters.expenseType !== "All Expense Type" &&
-        r.expense_type !== filters.expenseType
+        filters.expenseType.length > 0 &&
+        !filters.expenseType.includes(r.expense_type)
       )
         return false;
       if (
-        filters.eventName !== "All Events" &&
-        (r.event_title || "N/A") !== filters.eventName
+        filters.eventName.length > 0 &&
+        !filters.eventName.includes(r.event_title || "N/A")
       )
         return false;
       if (
-        filters.createdBy !== "All Creators" &&
-        r.creator_email !== filters.createdBy
+        filters.createdBy.length > 0 &&
+        !filters.createdBy.includes(r.creator_email)
       )
         return false;
-      if (filters.email !== "All Emails" && r.creator_email !== filters.email)
+      if (filters.email.length > 0 && !filters.email.includes(r.creator_email))
         return false;
       if (
-        filters.uniqueId !== "All Unique IDs" &&
-        (r.unique_id || "") !== filters.uniqueId
+        filters.uniqueId.length > 0 &&
+        !filters.uniqueId.includes(r.unique_id || "")
       )
         return false;
       if (
-        filters.location !== "All Locations" &&
-        (r.location || "") !== filters.location
+        filters.location.length > 0 &&
+        !filters.location.includes(r.location || "")
       )
         return false;
-      if (filters.bills !== "All Bills") {
-        if (filters.bills === "Receipt" && !r.receipt) return false;
-        if (filters.bills === "Voucher" && !r.hasVoucher) return false;
-      }
-      if (filters.paidByBank !== "All Banks") {
-        const paidByBank = (r.paid_by_bank || "").trim();
-        if (filters.paidByBank === "No Bank Records (Not paid by bank)") {
-          if (paidByBank) return false;
-        } else if (paidByBank !== filters.paidByBank) {
-          return false;
-        }
-      }
-      if (filters.utr && filters.utr !== "All UTRs") {
-        if (filters.utr === "Has" && !r.utr) return false;
-        if (filters.utr === "None" && r.utr) return false;
-        if (
-          filters.utr !== "Has" &&
-          filters.utr !== "None" &&
-          (r.utr || "") !== filters.utr
+      if (
+        filters.bills.length > 0 &&
+        !filters.bills.some(
+          (bill) =>
+            (bill === "Receipt" && Boolean(r.receipt)) ||
+            (bill === "Voucher" && Boolean(r.hasVoucher))
         )
-          return false;
+      ) {
+        return false;
+      }
+      if (
+        filters.paidByBank.length > 0 &&
+        !filters.paidByBank.some((bank) =>
+          bank === "No Bank Records (Not paid by bank)"
+            ? !(r.paid_by_bank || "").trim()
+            : (r.paid_by_bank || "").trim() === bank
+        )
+      ) {
+        return false;
+      }
+      if (
+        filters.utr.length > 0 &&
+        !filters.utr.some((utr) =>
+          utr === "Has"
+            ? Boolean(r.utr)
+            : utr === "None"
+              ? !r.utr
+              : (r.utr || "") === utr
+        )
+      ) {
+        return false;
       }
       if (!isDateWithinRange(r.date, filters.dateMode, filters.startDate, filters.endDate))
         return false;
@@ -1529,22 +1748,22 @@ export default function PaymentRecords() {
         return false;
       }
       if (
-        filters.tdsDeduction !== "All TDS Deductions" &&
-        !(
-          (filters.tdsDeduction === "N/A" && !hasTdsDeduction(r)) ||
-          (filters.tdsDeduction !== "N/A" &&
-            filters.tdsDeduction === getTdsDeductionOptionValue(r))
+        filters.tdsDeduction.length > 0 &&
+        !filters.tdsDeduction.some((option) =>
+          option === "N/A"
+            ? !hasTdsDeduction(r)
+            : option === getTdsDeductionOptionValue(r)
         )
       ) {
         return false;
       }
       const securityDepositAmount = getSecurityDepositAmount(r);
       if (
-        filters.securityDeposit !== "All Security Deposits" &&
-        !(
-          (filters.securityDeposit === "N/A" && !hasSecurityDeposit(r)) ||
-          (filters.securityDeposit !== "N/A" &&
-            securityDepositAmount === Number(filters.securityDeposit))
+        filters.securityDeposit.length > 0 &&
+        !filters.securityDeposit.some((option) =>
+          option === "N/A"
+            ? !hasSecurityDeposit(r)
+            : securityDepositAmount === Number(option)
         )
       ) {
         return false;
@@ -1568,27 +1787,27 @@ export default function PaymentRecords() {
   const clearFilters = () => {
     setFilters((prev) => ({
       ...prev,
-      expenseType: "All Expense Type",
-      eventName: "All Events",
-      createdBy: "All Creators",
-      email: "All Emails",
-      uniqueId: "All Unique IDs",
-      location: "All Locations",
-      bills: "All Receipt/Voucher",
-      utr: "All UTRs",
+      expenseType: [],
+      eventName: [],
+      createdBy: [],
+      email: [],
+      uniqueId: [],
+      location: [],
+      bills: [],
+      utr: [],
       dateMode: "All Dates",
-      startDate: "",
+      startDate: [],
       endDate: "",
       paidDateMode: "All Dates",
-      paidStartDate: "",
+      paidStartDate: [],
       paidEndDate: "",
       minAmount: "",
       maxAmount: "",
       minActualAmount: "",
       maxActualAmount: "",
-      tdsDeduction: "All TDS Deductions",
-      securityDeposit: "All Security Deposits",
-      paidByBank: "All Banks",
+      tdsDeduction: [],
+      securityDeposit: [],
+      paidByBank: [],
     }));
     setSearchQuery({
       expenseType: "",
@@ -2531,230 +2750,173 @@ export default function PaymentRecords() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             <div>
               <Label htmlFor="records-filter-expense-type">Expense Type</Label>
-              <Select
-                value={filters.expenseType || "All Expense Type"}
-                onValueChange={(v) =>
-                  setFilters((f) => ({ ...f, expenseType: v }))
+              <RecordsMultiSelect
+                id="records-filter-expense-type"
+                allLabel="All Expense Type"
+                placeholder="All Expense Type"
+                searchPlaceholder="Search expense type..."
+                searchValue={searchQuery.expenseType}
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, expenseType: value }))
                 }
-              >
-                <SelectTrigger id="records-filter-expense-type" className="mt-2 w-full">
-                  <SelectValue placeholder="All Expense Type" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search expense type..."
-                  searchValue={searchQuery.expenseType}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, expenseType: v }))}
-                >
-                  <SelectItem value="All Expense Type">All Expense Type</SelectItem>
-                  {expenseTypes
-                    .filter((t) => String(t).toLowerCase().includes(searchQuery.expenseType.toLowerCase()))
-                    .map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                options={expenseTypes.map((value) => ({ value, label: value }))}
+                selected={filters.expenseType}
+                onChange={(selected) =>
+                  setFilters((current) => ({ ...current, expenseType: selected }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="records-filter-event">Event</Label>
-              <Select
-                value={filters.eventName || "All Events"}
-                onValueChange={(v) =>
-                  setFilters((f) => ({ ...f, eventName: v }))
+              <RecordsMultiSelect
+                id="records-filter-event"
+                allLabel="All Events"
+                placeholder="All Events"
+                searchPlaceholder="Search event..."
+                searchValue={searchQuery.eventName}
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, eventName: value }))
                 }
-              >
-                <SelectTrigger id="records-filter-event" className="mt-2 w-full">
-                  <SelectValue placeholder="All Events" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search event..."
-                  searchValue={searchQuery.eventName}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, eventName: v }))}
-                >
-                  <SelectItem value="All Events">All Events</SelectItem>
-                  {eventNames
-                    .filter((t) => String(t).toLowerCase().includes(searchQuery.eventName.toLowerCase()))
-                    .map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                options={eventNames.map((value) => ({ value, label: value }))}
+                selected={filters.eventName}
+                onChange={(selected) =>
+                  setFilters((current) => ({ ...current, eventName: selected }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="records-filter-email">Email</Label>
-              <Select
-                value={filters.email || "All Emails"}
-                onValueChange={(v) =>
-                  setFilters((f) => ({ ...f, email: v }))
+              <RecordsMultiSelect
+                id="records-filter-email"
+                allLabel="All Emails"
+                placeholder="All Emails"
+                searchPlaceholder="Search email..."
+                searchValue={searchQuery.email}
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, email: value }))
                 }
-              >
-                <SelectTrigger id="records-filter-email" className="mt-2 w-full">
-                  <SelectValue placeholder="All Emails" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search email..."
-                  searchValue={searchQuery.email}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, email: v }))}
-                >
-                  <SelectItem value="All Emails">All Emails</SelectItem>
-                  {creators
-                    .filter((t) => String(t).toLowerCase().includes(searchQuery.email.toLowerCase()))
-                    .map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                options={creators.map((value) => ({ value, label: value }))}
+                selected={filters.email}
+                onChange={(selected) =>
+                  setFilters((current) => ({ ...current, email: selected }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="records-filter-unique-id">Unique ID</Label>
-              <Select
-                value={filters.uniqueId || "All Unique IDs"}
-                onValueChange={(v) =>
-                  setFilters((f) => ({ ...f, uniqueId: v }))
+              <RecordsMultiSelect
+                id="records-filter-unique-id"
+                allLabel="All Unique IDs"
+                placeholder="All Unique IDs"
+                searchPlaceholder="Search unique ID..."
+                searchValue={searchQuery.uniqueId}
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, uniqueId: value }))
                 }
-              >
-                <SelectTrigger id="records-filter-unique-id" className="mt-2 w-full">
-                  <SelectValue placeholder="All Unique IDs" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search unique ID..."
-                  searchValue={searchQuery.uniqueId}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, uniqueId: v }))}
-                >
-                  <SelectItem value="All Unique IDs">All Unique IDs</SelectItem>
-                  {uniqueIds
-                    .filter((id) => String(id).toLowerCase().includes(searchQuery.uniqueId.toLowerCase()))
-                    .map((id) => (
-                      <SelectItem key={id} value={id}>
-                        {id}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                options={uniqueIds.map((value) => ({ value, label: value }))}
+                selected={filters.uniqueId}
+                onChange={(selected) =>
+                  setFilters((current) => ({ ...current, uniqueId: selected }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="records-filter-location">Project of Expense</Label>
-              <Select
-                value={filters.location || "All Locations"}
-                onValueChange={(v) =>
-                  setFilters((f) => ({ ...f, location: v }))
+              <RecordsMultiSelect
+                id="records-filter-location"
+                allLabel="All Projects"
+                placeholder="All Projects"
+                searchPlaceholder="Search project..."
+                searchValue={searchQuery.location}
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, location: value }))
                 }
-              >
-                <SelectTrigger id="records-filter-location" className="mt-2 w-full">
-                  <SelectValue placeholder="All Projects" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search project..."
-                  searchValue={searchQuery.location}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, location: v }))}
-                >
-                  <SelectItem value="All Locations">All Projects</SelectItem>
-                  {locations
-                    .filter((t) => String(t).toLowerCase().includes(searchQuery.location.toLowerCase()))
-                    .map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                options={locations.map((value) => ({ value, label: value }))}
+                selected={filters.location}
+                onChange={(selected) =>
+                  setFilters((current) => ({ ...current, location: selected }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="records-filter-bills">Bills</Label>
-              <Select
-                value={filters.bills || "All Receipt/Voucher"}
-                onValueChange={(v) =>
-                  setFilters((f) => ({ ...f, bills: v }))
+              <RecordsMultiSelect
+                id="records-filter-bills"
+                allLabel="All Receipt/Voucher"
+                placeholder="All Receipt/Voucher"
+                searchPlaceholder="Search bills..."
+                searchValue={searchQuery.bills}
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, bills: value }))
                 }
-              >
-                <SelectTrigger id="records-filter-bills" className="mt-2 w-full">
-                  <SelectValue placeholder="All Receipt/Voucher" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search bills..."
-                  searchValue={searchQuery.bills}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, bills: v }))}
-                >
-                  <SelectItem value="All Receipt/Voucher">All Receipt/Voucher</SelectItem>
-                  {["Receipt", "Voucher"]
-                    .filter((b) => b.toLowerCase().includes(searchQuery.bills.toLowerCase()))
-                    .map((b) => (
-                      <SelectItem key={b} value={b}>{b}</SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                options={["Receipt", "Voucher"].map((value) => ({
+                  value,
+                  label: value,
+                }))}
+                selected={filters.bills}
+                onChange={(selected) =>
+                  setFilters((current) => ({ ...current, bills: selected }))
+                }
+              />
             </div>
 
             {paidByBankOptions.length > 0 && (
               <div>
                 <Label htmlFor="records-filter-paid-by-bank">Paid by bank</Label>
-                <Select
-                  value={filters.paidByBank || "All Banks"}
-                  onValueChange={(v) =>
-                    setFilters((f) => ({ ...f, paidByBank: v }))
+                <RecordsMultiSelect
+                  id="records-filter-paid-by-bank"
+                  allLabel="All Banks"
+                  placeholder="All Banks"
+                  searchPlaceholder="Search bank..."
+                  searchValue={searchQuery.paidByBank}
+                  onSearchChange={(value) =>
+                    setSearchQuery((prev) => ({ ...prev, paidByBank: value }))
                   }
-                >
-                  <SelectTrigger id="records-filter-paid-by-bank" className="mt-2 w-full">
-                    <SelectValue placeholder="All Banks" />
-                  </SelectTrigger>
-                  <SelectContent
-                    searchPlaceholder="Search bank..."
-                    searchValue={searchQuery.paidByBank}
-                    onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, paidByBank: v }))}
-                  >
-                    <SelectItem value="All Banks">All Banks</SelectItem>
-                    <SelectItem value="No Bank Records (Not paid by bank)">
-                      No Bank Records (Not paid by bank)
-                    </SelectItem>
-                    {paidByBankOptions
-                      .filter((bank) => String(bank).toLowerCase().includes(searchQuery.paidByBank.toLowerCase()))
-                      .map((bank) => (
-                        <SelectItem key={bank} value={bank}>
-                          {bank}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                  options={[
+                    {
+                      value: "No Bank Records (Not paid by bank)",
+                      label: "No Bank Records (Not paid by bank)",
+                    },
+                    ...paidByBankOptions.map((value) => ({
+                      value,
+                      label: value,
+                    })),
+                  ]}
+                  selected={filters.paidByBank}
+                  onChange={(selected) =>
+                    setFilters((current) => ({ ...current, paidByBank: selected }))
+                  }
+                />
               </div>
             )}
 
             {utrValues.length > 0 && (
               <div>
                 <Label htmlFor="records-filter-utr">UTR</Label>
-                <Select
-                  value={filters.utr || "All UTRs"}
-                  onValueChange={(v) =>
-                    setFilters((f) => ({ ...f, utr: v }))
+                <RecordsMultiSelect
+                  id="records-filter-utr"
+                  allLabel="All UTRs"
+                  placeholder="All UTRs"
+                  searchPlaceholder="Search UTR..."
+                  searchValue={searchQuery.utr}
+                  onSearchChange={(value) =>
+                    setSearchQuery((prev) => ({ ...prev, utr: value }))
                   }
-                >
-                  <SelectTrigger id="records-filter-utr" className="mt-2 w-full">
-                    <SelectValue placeholder="All UTRs" />
-                  </SelectTrigger>
-                  <SelectContent
-                    searchPlaceholder="Search UTR..."
-                    searchValue={searchQuery.utr}
-                    onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, utr: v }))}
-                  >
-                    <SelectItem value="All UTRs">All UTRs</SelectItem>
-                    {utrValues
-                      .filter((u) => String(u).toLowerCase().includes(searchQuery.utr.toLowerCase()))
-                      .map((u) => (
-                        <SelectItem key={u} value={u}>
-                          {u}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                  options={[
+                    { value: "Has", label: "Has UTR" },
+                    { value: "None", label: "No UTR" },
+                    ...utrValues.map((value) => ({ value, label: value })),
+                  ]}
+                  selected={filters.utr}
+                  onChange={(selected) =>
+                    setFilters((current) => ({ ...current, utr: selected }))
+                  }
+                />
               </div>
             )}
 
@@ -2776,10 +2938,21 @@ export default function PaymentRecords() {
                       return {
                         ...f,
                         dateMode: mode,
-                        startDate: f.startDate || "",
-                        endDate: f.startDate || "",
+                        startDate: Array.isArray(f.startDate)
+                          ? f.startDate
+                          : f.startDate
+                            ? [f.startDate]
+                            : [],
+                        endDate: "",
                       };
-                    return { ...f, dateMode: mode };
+                    return {
+                      ...f,
+                      dateMode: mode,
+                      startDate: Array.isArray(f.startDate)
+                        ? f.startDate[0] || ""
+                        : f.startDate,
+                      endDate: "",
+                    };
                   });
                 }}
               >
@@ -2798,34 +2971,28 @@ export default function PaymentRecords() {
                 {filters.dateMode === "Single Date" ? (
                   <>
                     <Label htmlFor="records-filter-date">Select Date of expense</Label>
-                    <Select
-                      value={filters.startDate || "none"}
-                      onValueChange={(v) =>
-                        setFilters((f) => ({
-                          ...f,
-                          startDate: v === "none" ? "" : v,
-                          endDate: v === "none" ? "" : v,
+                    <RecordsMultiSelect
+                      id="records-filter-date"
+                      allLabel="Select Date of expense"
+                      placeholder="Select Date of expense"
+                      searchPlaceholder="Search date..."
+                      searchValue={searchQuery.startDate}
+                      onSearchChange={(value) =>
+                        setSearchQuery((prev) => ({ ...prev, startDate: value }))
+                      }
+                      options={availableExpenseDateOptions.map((value) => ({
+                        value,
+                        label: formatDateForDisplay(value),
+                      }))}
+                      selected={selectedExpenseDates}
+                      onChange={(selected) =>
+                        setFilters((current) => ({
+                          ...current,
+                          startDate: selected,
+                          endDate: "",
                         }))
                       }
-                    >
-                      <SelectTrigger id="records-filter-date" className="mt-2 w-full">
-                        <SelectValue placeholder="Select Date of expense" />
-                      </SelectTrigger>
-                      <SelectContent
-                        searchPlaceholder="Search date..."
-                        searchValue={searchQuery.startDate}
-                        onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, startDate: v }))}
-                      >
-                        <SelectItem value="none">Select Date of expense</SelectItem>
-                        {dateOfExpenseOptions
-                          .filter((date) => formatDateForDisplay(date).toLowerCase().includes(searchQuery.startDate.toLowerCase()))
-                          .map((date) => (
-                            <SelectItem key={date} value={date}>
-                              {formatDateForDisplay(date)}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
+                    />
                   </>
                 ) : filters.dateMode === "Custom Date" ? (
                   <>
@@ -2834,7 +3001,11 @@ export default function PaymentRecords() {
                       id="records-filter-start-date"
                       type="date"
                       className="mt-2"
-                      value={filters.startDate}
+                      value={
+                        Array.isArray(filters.startDate)
+                          ? filters.startDate[0] || ""
+                          : filters.startDate
+                      }
                       onChange={(e) =>
                         setFilters((f) => ({ ...f, startDate: e.target.value }))
                       }
@@ -2874,10 +3045,21 @@ export default function PaymentRecords() {
                       return {
                         ...f,
                         paidDateMode: mode,
-                        paidStartDate: f.paidStartDate || "",
-                        paidEndDate: f.paidStartDate || "",
+                        paidStartDate: Array.isArray(f.paidStartDate)
+                          ? f.paidStartDate
+                          : f.paidStartDate
+                            ? [f.paidStartDate]
+                            : [],
+                        paidEndDate: "",
                       };
-                    return { ...f, paidDateMode: mode };
+                    return {
+                      ...f,
+                      paidDateMode: mode,
+                      paidStartDate: Array.isArray(f.paidStartDate)
+                        ? f.paidStartDate[0] || ""
+                        : f.paidStartDate,
+                      paidEndDate: "",
+                    };
                   });
                 }}
               >
@@ -2895,34 +3077,28 @@ export default function PaymentRecords() {
                 {filters.paidDateMode === "Single Date" ? (
                   <>
                     <Label htmlFor="records-filter-paid-date">Select Paid date</Label>
-                    <Select
-                      value={filters.paidStartDate || "none"}
-                      onValueChange={(v) =>
-                        setFilters((f) => ({
-                          ...f,
-                          paidStartDate: v === "none" ? "" : v,
-                          paidEndDate: v === "none" ? "" : v,
+                    <RecordsMultiSelect
+                      id="records-filter-paid-date"
+                      allLabel="Select Paid date"
+                      placeholder="Select Paid date"
+                      searchPlaceholder="Search date..."
+                      searchValue={searchQuery.paidStartDate}
+                      onSearchChange={(value) =>
+                        setSearchQuery((prev) => ({ ...prev, paidStartDate: value }))
+                      }
+                      options={availablePaidDateOptions.map((value) => ({
+                        value,
+                        label: formatDateForDisplay(value),
+                      }))}
+                      selected={selectedPaidDates}
+                      onChange={(selected) =>
+                        setFilters((current) => ({
+                          ...current,
+                          paidStartDate: selected,
+                          paidEndDate: "",
                         }))
                       }
-                    >
-                      <SelectTrigger id="records-filter-paid-date" className="mt-2 w-full">
-                        <SelectValue placeholder="Select Paid date" />
-                      </SelectTrigger>
-                      <SelectContent
-                        searchPlaceholder="Search date..."
-                        searchValue={searchQuery.paidStartDate}
-                        onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, paidStartDate: v }))}
-                      >
-                        <SelectItem value="none">Select Paid date</SelectItem>
-                        {paidDateFilterOptions
-                          .filter((date) => formatDateForDisplay(date).toLowerCase().includes(searchQuery.paidStartDate.toLowerCase()))
-                          .map((date) => (
-                            <SelectItem key={date} value={date}>
-                              {formatDateForDisplay(date)}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
+                    />
                   </>
                 ) : filters.paidDateMode === "Custom Date" ? (
                   <>
@@ -2931,7 +3107,11 @@ export default function PaymentRecords() {
                       id="records-filter-paid-start-date"
                       type="date"
                       className="mt-2"
-                      value={filters.paidStartDate}
+                      value={
+                        Array.isArray(filters.paidStartDate)
+                          ? filters.paidStartDate[0] || ""
+                          : filters.paidStartDate
+                      }
                       onChange={(e) =>
                         setFilters((f) => ({ ...f, paidStartDate: e.target.value }))
                       }
@@ -2955,58 +3135,52 @@ export default function PaymentRecords() {
 
             <div>
               <Label htmlFor="records-filter-tds">TDS Deduction</Label>
-              <Select
-                value={filters.tdsDeduction || "All TDS Deductions"}
-                onValueChange={(v) =>
-                  setFilters((f) => ({ ...f, tdsDeduction: v }))
+              <RecordsMultiSelect
+                id="records-filter-tds"
+                allLabel="All TDS Deductions"
+                placeholder="All TDS Deductions"
+                searchPlaceholder="Search TDS..."
+                searchValue={searchQuery.tdsDeduction}
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, tdsDeduction: value }))
                 }
-              >
-                <SelectTrigger id="records-filter-tds" className="mt-2 w-full">
-                  <SelectValue placeholder="All TDS Deductions" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search TDS..."
-                  searchValue={searchQuery.tdsDeduction}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, tdsDeduction: v }))}
-                >
-                  <SelectItem value="All TDS Deductions">All TDS Deductions</SelectItem>
-                  {tdsDeductionOptions
-                    .filter((opt) => formatTdsDeductionOptionLabel(opt).toLowerCase().includes(searchQuery.tdsDeduction.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {formatTdsDeductionOptionLabel(option)}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                options={tdsDeductionOptions.map((value) => ({
+                  value,
+                  label: formatTdsDeductionOptionLabel(value),
+                }))}
+                selected={filters.tdsDeduction}
+                onChange={(selected) =>
+                  setFilters((current) => ({ ...current, tdsDeduction: selected }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="records-filter-security-deposit">Security Deposit</Label>
-              <Select
-                value={filters.securityDeposit || "All Security Deposits"}
-                onValueChange={(v) =>
-                  setFilters((f) => ({ ...f, securityDeposit: v }))
+              <RecordsMultiSelect
+                id="records-filter-security-deposit"
+                allLabel="All Security Deposits"
+                placeholder="All Security Deposits"
+                searchPlaceholder="Search security deposit..."
+                searchValue={searchQuery.securityDeposit}
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, securityDeposit: value }))
                 }
-              >
-                <SelectTrigger id="records-filter-security-deposit" className="mt-2 w-full">
-                  <SelectValue placeholder="All Security Deposits" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search security deposit..."
-                  searchValue={searchQuery.securityDeposit}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, securityDeposit: v }))}
-                >
-                  <SelectItem value="All Security Deposits">All Security Deposits</SelectItem>
-                  {securityDepositOptions
-                    .filter((opt) => (opt === "N/A" ? "N/A" : formatCurrency(Number(opt))).toLowerCase().includes(searchQuery.securityDeposit.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option === "N/A" ? "N/A" : formatCurrency(Number(option))}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                options={securityDepositOptions.map((value) => ({
+                  value,
+                  label:
+                    value === "N/A"
+                      ? "N/A"
+                      : formatCurrency(Number(value)),
+                }))}
+                selected={filters.securityDeposit}
+                onChange={(selected) =>
+                  setFilters((current) => ({
+                    ...current,
+                    securityDeposit: selected,
+                  }))
+                }
+              />
             </div>
 
             <div>
