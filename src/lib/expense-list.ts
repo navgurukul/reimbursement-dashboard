@@ -27,8 +27,8 @@ export interface ExpenseListFilters {
   amountMax?: string;
   /** "ALL" | "SINGLE" | "CUSTOM" */
   dateMode?: string;
-  /** YYYY-MM-DD */
-  dateFrom?: string;
+  /** YYYY-MM-DD; SINGLE mode accepts multiple selected dates. */
+  dateFrom?: string | string[];
   /** YYYY-MM-DD */
   dateTo?: string;
   /** creator user_id */
@@ -103,10 +103,18 @@ export function applyExpenseFilters(query: any, filters: ExpenseListFilters) {
   if (min !== undefined) q = q.gte("amount", min);
   if (max !== undefined) q = q.lte("amount", max);
 
-  if (filters.dateMode === "SINGLE" && filters.dateFrom) {
-    q = q.eq("date", filters.dateFrom);
+  if (filters.dateMode === "SINGLE") {
+    const dates = Array.isArray(filters.dateFrom)
+      ? filters.dateFrom
+      : filters.dateFrom
+        ? [filters.dateFrom]
+        : [];
+    if (dates.length) q = q.in("date", dates);
   } else if (filters.dateMode === "CUSTOM") {
-    if (filters.dateFrom) q = q.gte("date", filters.dateFrom);
+    const dateFrom = Array.isArray(filters.dateFrom)
+      ? filters.dateFrom[0]
+      : filters.dateFrom;
+    if (dateFrom) q = q.gte("date", dateFrom);
     if (filters.dateTo) q = q.lte("date", filters.dateTo);
   }
 

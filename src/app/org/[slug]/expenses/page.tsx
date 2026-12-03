@@ -246,7 +246,7 @@ export default function ExpensesPage() {
     projectOfExpense: [] as string[],
     amountMin: "",
     amountMax: "",
-    dateFrom: "",
+    dateFrom: "" as string | string[],
     dateTo: "",
     dateMode: "ALL",
     createdBy: [] as string[],
@@ -412,10 +412,14 @@ export default function ExpensesPage() {
   const approverOptions = filterOptions.approvers;
   const uniqueIdOptions = filterOptions.uniqueIds;
   const dateOptions = filterOptions.dates;
-  const availableDateOptions =
-    filters.dateFrom && !dateOptions.includes(filters.dateFrom)
-      ? [filters.dateFrom, ...dateOptions]
-      : dateOptions;
+  const selectedDateValues = Array.isArray(filters.dateFrom)
+    ? filters.dateFrom
+    : filters.dateFrom
+      ? [filters.dateFrom]
+      : [];
+  const availableDateOptions = [
+    ...new Set([...dateOptions, ...selectedDateValues]),
+  ];
 
   // Which expenses each tab shows. Same rules as before, per role:
   //   member  -> only their own
@@ -705,7 +709,10 @@ export default function ExpensesPage() {
     (Array.isArray(filters.uniqueId)
       ? filters.uniqueId.length
       : filters.uniqueId) ||
-    (filters.dateMode !== OPTION_ALL && (filters.dateFrom || filters.dateTo))
+    (filters.dateMode === "SINGLE"
+      ? selectedDateValues.length > 0
+      : filters.dateMode === "CUSTOM" &&
+        (filters.dateFrom || filters.dateTo))
   );
 
   const getItemNumber = (index: number) => (currentPage - 1) * PER_PAGE + index + 1;
@@ -1186,15 +1193,35 @@ export default function ExpensesPage() {
                       <Label htmlFor="exp-filter-date-mode">Date</Label>
                       <Select
                         value={filters.dateMode || OPTION_ALL}
-                        onValueChange={(v) =>
-                          setFilters({
-                            ...filters,
-                            dateMode: v,
-                            ...(v === OPTION_ALL
-                              ? { dateFrom: "", dateTo: "" }
-                              : v === "SINGLE"
-                                ? { dateTo: "" }
-                                : {}),
+                        onValueChange={(value) =>
+                          setFilters((prev) => {
+                            if (value === OPTION_ALL) {
+                              return {
+                                ...prev,
+                                dateMode: value,
+                                dateFrom: [],
+                                dateTo: "",
+                              };
+                            }
+                            if (value === "SINGLE") {
+                              return {
+                                ...prev,
+                                dateMode: value,
+                                dateFrom: Array.isArray(prev.dateFrom)
+                                  ? prev.dateFrom
+                                  : prev.dateFrom
+                                    ? [prev.dateFrom]
+                                    : [],
+                                dateTo: "",
+                              };
+                            }
+                            return {
+                              ...prev,
+                              dateMode: value,
+                              dateFrom: Array.isArray(prev.dateFrom)
+                                ? prev.dateFrom[0] || ""
+                                : prev.dateFrom,
+                            };
                           })
                         }
                       >
@@ -1215,60 +1242,44 @@ export default function ExpensesPage() {
                               : "From Date"}
                           </Label>
                           {filters.dateMode === "SINGLE" ? (
-                            <Select
-                              value={filters.dateFrom || "none"}
-                              onValueChange={(value) => {
+                            <ExpenseMultiSelect
+                              id="exp-filter-date-from"
+                              allLabel="All Dates"
+                              options={availableDateOptions.map((date) => ({
+                                value: date,
+                                label: formatDate(date),
+                              }))}
+                              placeholder="Select Date"
+                              searchPlaceholder="Search date..."
+                              searchValue={searchQuery.dateFrom}
+                              selected={selectedDateValues}
+                              onChange={(selected) => {
                                 setFilters((prev) => ({
                                   ...prev,
-                                  dateFrom: value === "none" ? "" : value,
+                                  dateFrom: selected,
                                 }));
                                 setSearchQuery((prev) => ({
                                   ...prev,
                                   dateFrom: "",
                                 }));
                               }}
-                            >
-                              <SelectTrigger
-                                id="exp-filter-date-from"
-                                className="w-full"
-                              >
-                                <SelectValue placeholder="Select Date" />
-                              </SelectTrigger>
-                              <SelectContent
-                                searchPlaceholder="Search date..."
-                                searchValue={searchQuery.dateFrom}
-                                onSearchChange={(value) =>
-                                  setSearchQuery((prev) => ({
-                                    ...prev,
-                                    dateFrom: value,
-                                  }))
-                                }
-                              >
-                                <SelectItem value="none">Select Date</SelectItem>
-                                {availableDateOptions
-                                  .filter((date) => {
-                                    const query =
-                                      searchQuery.dateFrom.toLowerCase();
-                                    return (
-                                      date.toLowerCase().includes(query) ||
-                                      formatDate(date)
-                                        .toLowerCase()
-                                        .includes(query)
-                                    );
-                                  })
-                                  .map((date) => (
-                                    <SelectItem key={date} value={date}>
-                                      {formatDate(date)}
-                                    </SelectItem>
-                                  ))}
-                              </SelectContent>
-                            </Select>
+                              onSearchChange={(value) =>
+                                setSearchQuery((prev) => ({
+                                  ...prev,
+                                  dateFrom: value,
+                                }))
+                              }
+                            />
                           ) : (
                             <Input
                               id="exp-filter-date-from"
                               type="date"
                               placeholder="From"
-                              value={filters.dateFrom}
+                              value={
+                                Array.isArray(filters.dateFrom)
+                                  ? ""
+                                  : filters.dateFrom
+                              }
                               onChange={(e) =>
                                 setFilters((prev) => ({
                                   ...prev,
@@ -1378,7 +1389,7 @@ export default function ExpensesPage() {
                           projectOfExpense: [],
                           amountMin: "",
                           amountMax: "",
-                          dateFrom: "",
+                          dateFrom: [],
                           dateTo: "",
                           dateMode: OPTION_ALL,
                           createdBy: [],
