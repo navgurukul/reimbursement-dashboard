@@ -270,6 +270,7 @@ export default function ExpensesPage() {
     creators: [],
     approvers: [],
     uniqueIds: [],
+    dates: [],
   });
   const filterOptionsCache = useRef<Record<string, ExpenseFilterOptions>>({});
   const [navigatingEditId, setNavigatingEditId] = useState<string | null>(null);
@@ -410,6 +411,11 @@ export default function ExpensesPage() {
   const creatorOptions = filterOptions.creators;
   const approverOptions = filterOptions.approvers;
   const uniqueIdOptions = filterOptions.uniqueIds;
+  const dateOptions = filterOptions.dates;
+  const availableDateOptions =
+    filters.dateFrom && !dateOptions.includes(filters.dateFrom)
+      ? [filters.dateFrom, ...dateOptions]
+      : dateOptions;
 
   // Which expenses each tab shows. Same rules as before, per role:
   //   member  -> only their own
@@ -1209,17 +1215,54 @@ export default function ExpensesPage() {
                               : "From Date"}
                           </Label>
                           {filters.dateMode === "SINGLE" ? (
-                            <Input
-                              id="exp-filter-date-from"
-                              type="date"
-                              value={filters.dateFrom}
-                              onChange={(e) =>
+                            <Select
+                              value={filters.dateFrom || "none"}
+                              onValueChange={(value) => {
                                 setFilters((prev) => ({
                                   ...prev,
-                                  dateFrom: e.target.value,
-                                }))
-                              }
-                            />
+                                  dateFrom: value === "none" ? "" : value,
+                                }));
+                                setSearchQuery((prev) => ({
+                                  ...prev,
+                                  dateFrom: "",
+                                }));
+                              }}
+                            >
+                              <SelectTrigger
+                                id="exp-filter-date-from"
+                                className="w-full"
+                              >
+                                <SelectValue placeholder="Select Date" />
+                              </SelectTrigger>
+                              <SelectContent
+                                searchPlaceholder="Search date..."
+                                searchValue={searchQuery.dateFrom}
+                                onSearchChange={(value) =>
+                                  setSearchQuery((prev) => ({
+                                    ...prev,
+                                    dateFrom: value,
+                                  }))
+                                }
+                              >
+                                <SelectItem value="none">Select Date</SelectItem>
+                                {availableDateOptions
+                                  .filter((date) => {
+                                    const query =
+                                      searchQuery.dateFrom.toLowerCase();
+                                    return (
+                                      date.toLowerCase().includes(query) ||
+                                      formatDate(date)
+                                        .toLowerCase()
+                                        .includes(query)
+                                    );
+                                  })
+                                  .map((date) => (
+                                    <SelectItem key={date} value={date}>
+                                      {formatDate(date)}
+                                    </SelectItem>
+                                  ))}
+                              </SelectContent>
+                            </Select>
                           ) : (
                             <Input
                               id="exp-filter-date-from"

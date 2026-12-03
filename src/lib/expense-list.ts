@@ -46,6 +46,7 @@ export interface ExpenseFilterOptions {
   creators: { id: string; name: string }[];
   approvers: { id: string; name: string }[];
   uniqueIds: string[];
+  dates: string[];
 }
 
 export interface ExpenseStatusCounts {
@@ -318,7 +319,7 @@ export async function fetchExpenseFilterOptions(
   userId: string,
   scope: ExpenseListScope
 ): Promise<ExpenseFilterOptions> {
-  const [optionsResult, uniqueIdsResult] = await Promise.all([
+  const [optionsResult, uniqueIdsResult, datesResult] = await Promise.all([
     supabase.rpc("get_expense_filter_options", {
       p_org_id: orgId,
       p_scope: scope,
@@ -329,11 +330,17 @@ export async function fetchExpenseFilterOptions(
       p_scope: scope,
       p_user_id: userId,
     }),
+    supabase.rpc("get_expense_date_options", {
+      p_org_id: orgId,
+      p_scope: scope,
+      p_user_id: userId,
+    }),
   ]);
   const { data, error } = optionsResult;
   const { data: uniqueIds, error: uniqueIdsError } = uniqueIdsResult;
+  const { data: dates, error: datesError } = datesResult;
 
-  if (!error && data && !uniqueIdsError) {
+  if (!error && data && !uniqueIdsError && !datesError) {
     return {
       expenseTypes: data.expense_types ?? [],
       locations: data.locations ?? [],
@@ -341,18 +348,19 @@ export async function fetchExpenseFilterOptions(
       creators: data.creators ?? [],
       approvers: data.approvers ?? [],
       uniqueIds: uniqueIds ?? [],
+      dates: dates ?? [],
     };
   }
 
   console.warn(
     "Expense filter option RPC unavailable, using fallback:",
-    (error || uniqueIdsError)?.message
+    (error || uniqueIdsError || datesError)?.message
   );
 
   const { data: rows } = await fetchAllPagedRows<any>((from, to) => {
     let query: any = supabase
       .from("expense_new")
-      .select("expense_type, location, status, user_id, approver_id, unique_id");
+      .select("expense_type, location, status, user_id, approver_id, unique_id, date");
     query = applyExpenseScope(query, scope, orgId, userId);
     return query.order("id", { ascending: true }).range(from, to);
   });
@@ -379,5 +387,6 @@ export async function fetchExpenseFilterOptions(
     creators: people(creatorIds),
     approvers: people(approverIds),
     uniqueIds: distinct(list.map((r) => r.unique_id)),
+    dates: distinct(list.map((r) => r.date)),
   };
 }
