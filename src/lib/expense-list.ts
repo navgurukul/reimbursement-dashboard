@@ -35,8 +35,8 @@ export interface ExpenseListFilters {
   createdBy?: string[];
   /** approver user_id */
   approver?: string[];
-  /** partial, case-insensitive match on unique_id */
-  uniqueId?: string;
+  /** Exact selected ids, or a legacy partial search string from saved filters. */
+  uniqueId?: string[] | string;
 }
 
 export interface ExpenseFilterOptions {
@@ -45,6 +45,7 @@ export interface ExpenseFilterOptions {
   statuses: string[];
   creators: { id: string; name: string }[];
   approvers: { id: string; name: string }[];
+  uniqueIds: string[];
 }
 
 export interface ExpenseStatusCounts {
@@ -119,8 +120,12 @@ export function applyExpenseFilters(query: any, filters: ExpenseListFilters) {
     q = q.in("approver_id", approverIds);
   }
 
-  const uid = filters.uniqueId?.trim();
-  if (uid) q = q.ilike("unique_id", `%${escapeLike(uid)}%`);
+  if (Array.isArray(filters.uniqueId)) {
+    if (filters.uniqueId.length) q = q.in("unique_id", filters.uniqueId);
+  } else {
+    const uid = filters.uniqueId?.trim();
+    if (uid) q = q.ilike("unique_id", `%${escapeLike(uid)}%`);
+  }
 
   return q;
 }
@@ -304,40 +309,50 @@ export async function fetchExpenseStatusCounts(
 }
 
 /**
- * Values for the filter dropdowns. Uses the `get_expense_filter_options`
- * database function (one small response). If that function has not been
- * created yet, falls back to reading just the five small columns it needs.
+ * Values for the filter dropdowns. Uses database functions for compact
+ * responses. If either function has not been created yet, reads the needed
+ * columns as a fallback.
  */
 export async function fetchExpenseFilterOptions(
   orgId: string,
   userId: string,
   scope: ExpenseListScope
 ): Promise<ExpenseFilterOptions> {
-  const { data, error } = await supabase.rpc("get_expense_filter_options", {
-    p_org_id: orgId,
-    p_scope: scope,
-    p_user_id: userId,
-  });
+  const [optionsResult, uniqueIdsResult] = await Promise.all([
+    supabase.rpc("get_expense_filter_options", {
+      p_org_id: orgId,
+      p_scope: scope,
+      p_user_id: userId,
+    }),
+    supabase.rpc("get_expense_unique_id_options", {
+      p_org_id: orgId,
+      p_scope: scope,
+      p_user_id: userId,
+    }),
+  ]);
+  const { data, error } = optionsResult;
+  const { data: uniqueIds, error: uniqueIdsError } = uniqueIdsResult;
 
-  if (!error && data) {
+  if (!error && data && !uniqueIdsError) {
     return {
       expenseTypes: data.expense_types ?? [],
       locations: data.locations ?? [],
       statuses: data.statuses ?? [],
       creators: data.creators ?? [],
       approvers: data.approvers ?? [],
+      uniqueIds: uniqueIds ?? [],
     };
   }
 
   console.warn(
-    "get_expense_filter_options unavailable, using fallback:",
-    (error as any)?.message
+    "Expense filter option RPC unavailable, using fallback:",
+    (error || uniqueIdsError)?.message
   );
 
   const { data: rows } = await fetchAllPagedRows<any>((from, to) => {
     let query: any = supabase
       .from("expense_new")
-      .select("expense_type, location, status, user_id, approver_id");
+      .select("expense_type, location, status, user_id, approver_id, unique_id");
     query = applyExpenseScope(query, scope, orgId, userId);
     return query.order("id", { ascending: true }).range(from, to);
   });
@@ -363,5 +378,6 @@ export async function fetchExpenseFilterOptions(
     statuses: distinct(list.map((r) => r.status)),
     creators: people(creatorIds),
     approvers: people(approverIds),
+    uniqueIds: distinct(list.map((r) => r.unique_id)),
   };
 }

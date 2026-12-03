@@ -252,7 +252,7 @@ export default function ExpensesPage() {
     createdBy: [] as string[],
     approver: [] as string[],
     status: [] as string[],
-    uniqueId: "",
+    uniqueId: [] as string[] | string,
   });
   const [searchQuery, setSearchQuery] = useState({
     expenseType: "",
@@ -269,6 +269,7 @@ export default function ExpensesPage() {
     statuses: [],
     creators: [],
     approvers: [],
+    uniqueIds: [],
   });
   const filterOptionsCache = useRef<Record<string, ExpenseFilterOptions>>({});
   const [navigatingEditId, setNavigatingEditId] = useState<string | null>(null);
@@ -408,6 +409,7 @@ export default function ExpensesPage() {
   const statusOptions = filterOptions.statuses;
   const creatorOptions = filterOptions.creators;
   const approverOptions = filterOptions.approvers;
+  const uniqueIdOptions = filterOptions.uniqueIds;
 
   // Which expenses each tab shows. Same rules as before, per role:
   //   member  -> only their own
@@ -694,7 +696,9 @@ export default function ExpensesPage() {
     filters.amountMax ||
     filters.createdBy.length ||
     filters.approver.length ||
-    filters.uniqueId ||
+    (Array.isArray(filters.uniqueId)
+      ? filters.uniqueId.length
+      : filters.uniqueId) ||
     (filters.dateMode !== OPTION_ALL && (filters.dateFrom || filters.dateTo))
   );
 
@@ -1274,15 +1278,28 @@ export default function ExpensesPage() {
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="exp-filter-unique-id">Unique ID</Label>
-                      <Input
+                      <ExpenseMultiSelect
                         id="exp-filter-unique-id"
-                        placeholder="Search unique ID..."
-                        value={filters.uniqueId}
-                        onChange={(e) =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            uniqueId: e.target.value,
-                          }))
+                        allLabel="All Unique IDs"
+                        options={uniqueIdOptions.map((option) => ({
+                          value: option,
+                          label: option,
+                        }))}
+                        placeholder="Unique ID"
+                        searchPlaceholder="Search unique ID..."
+                        searchValue={searchQuery.uniqueId}
+                        selected={
+                          Array.isArray(filters.uniqueId)
+                            ? filters.uniqueId
+                            : filters.uniqueId
+                              ? [filters.uniqueId]
+                              : []
+                        }
+                        onChange={(selected) =>
+                          setFilters((prev) => ({ ...prev, uniqueId: selected }))
+                        }
+                        onSearchChange={(value) =>
+                          setSearchQuery((prev) => ({ ...prev, uniqueId: value }))
                         }
                       />
                     </div>
@@ -1324,7 +1341,7 @@ export default function ExpensesPage() {
                           createdBy: [],
                           approver: [],
                           status: [],
-                          uniqueId: "",
+                          uniqueId: [],
                         });
                         setSearchQuery({
                           expenseType: "",
