@@ -20,9 +20,9 @@ export type ExpenseListScope =
   | "org"; // every expense in the org (admin/owner "All")
 
 export interface ExpenseListFilters {
-  expenseType?: string;
-  projectOfExpense?: string;
-  status?: string;
+  expenseType?: string[];
+  projectOfExpense?: string[];
+  status?: string[];
   amountMin?: string;
   amountMax?: string;
   /** "ALL" | "SINGLE" | "CUSTOM" */
@@ -32,9 +32,9 @@ export interface ExpenseListFilters {
   /** YYYY-MM-DD */
   dateTo?: string;
   /** creator user_id */
-  createdBy?: string;
+  createdBy?: string[];
   /** approver user_id */
-  approver?: string;
+  approver?: string[];
   /** partial, case-insensitive match on unique_id */
   uniqueId?: string;
 }
@@ -92,9 +92,9 @@ export function applyExpenseScope(
 
 export function applyExpenseFilters(query: any, filters: ExpenseListFilters) {
   let q = query;
-  if (filters.expenseType) q = q.eq("expense_type", filters.expenseType);
-  if (filters.projectOfExpense) q = q.eq("location", filters.projectOfExpense);
-  if (filters.status) q = q.eq("status", filters.status);
+  if (filters.expenseType?.length) q = q.in("expense_type", filters.expenseType);
+  if (filters.projectOfExpense?.length) q = q.in("location", filters.projectOfExpense);
+  if (filters.status?.length) q = q.in("status", filters.status);
 
   const min = toNumber(filters.amountMin);
   const max = toNumber(filters.amountMax);
@@ -110,11 +110,13 @@ export function applyExpenseFilters(query: any, filters: ExpenseListFilters) {
 
   // Ids only: values saved by the old page were names, which would make
   // Postgres reject the whole query.
-  if (filters.createdBy && UUID_RE.test(filters.createdBy)) {
-    q = q.eq("user_id", filters.createdBy);
+  const creatorIds = filters.createdBy?.filter((id) => UUID_RE.test(id));
+  if (creatorIds?.length) {
+    q = q.in("user_id", creatorIds);
   }
-  if (filters.approver && UUID_RE.test(filters.approver)) {
-    q = q.eq("approver_id", filters.approver);
+  const approverIds = filters.approver?.filter((id) => UUID_RE.test(id));
+  if (approverIds?.length) {
+    q = q.in("approver_id", approverIds);
   }
 
   const uid = filters.uniqueId?.trim();
