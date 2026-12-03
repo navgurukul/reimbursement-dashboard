@@ -8,7 +8,16 @@ import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { useEffect, useMemo, useState, useRef } from "react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
-import { Eye, Download, Pencil, Save, Filter, AlertTriangle, Loader2 } from "lucide-react";
+import {
+  ChevronDown,
+  Eye,
+  Download,
+  Pencil,
+  Save,
+  Filter,
+  AlertTriangle,
+  Loader2,
+} from "lucide-react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import { auth, profiles } from "@/lib/db";
 
@@ -53,6 +62,11 @@ import { Input } from "@/components/ui/input";
 import { Pagination, usePagination } from "@/components/pagination";
 import { isExportEnabled } from "@/lib/features";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 import { sendExpenseNotification } from "@/lib/notify";
 const formatCurrency = (amount: number) => {
@@ -91,6 +105,118 @@ const isDirectPaymentUniqueId = (value: unknown) =>
 const hasValue = (value: unknown) =>
   value !== null && value !== undefined && value !== "";
 
+type MultiSelectOption = { value: string; label: string };
+
+function PaymentMultiSelect({
+  id,
+  allLabel,
+  options,
+  placeholder,
+  searchPlaceholder,
+  searchValue,
+  selected,
+  onChange,
+  onSearchChange,
+}: {
+  id: string;
+  allLabel: string;
+  options: MultiSelectOption[];
+  placeholder: string;
+  searchPlaceholder: string;
+  searchValue: string;
+  selected: string[];
+  onChange: (selected: string[]) => void;
+  onSearchChange: (value: string) => void;
+}) {
+  const displayOptions = [
+    ...options,
+    ...selected
+      .filter((value) => !options.some((option) => option.value === value))
+      .map((value) => ({ value, label: value })),
+  ];
+  const selectedLabels = displayOptions
+    .filter((option) => selected.includes(option.value))
+    .map((option) => option.label);
+  const triggerLabel =
+    selected.length === 0
+      ? placeholder
+      : selected.length === 1
+        ? selectedLabels[0] || selected[0]
+        : `${selected.length} selected`;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          className="mt-2 w-full justify-between font-normal"
+        >
+          <span className="truncate">{triggerLabel}</span>
+          <ChevronDown className="ml-2 size-4 shrink-0 opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-[var(--radix-dropdown-menu-trigger-width)]"
+      >
+        <Input
+          aria-label={searchPlaceholder}
+          placeholder={searchPlaceholder}
+          value={searchValue}
+          onChange={(event) => onSearchChange(event.target.value)}
+          onKeyDown={(event) => event.stopPropagation()}
+          className="mb-1"
+        />
+        <div className="max-h-56 overflow-y-auto">
+          <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent">
+            <Checkbox
+              checked={selected.length === 0}
+              onCheckedChange={() => onChange([])}
+            />
+            {allLabel}
+          </label>
+          {displayOptions
+            .filter((option) =>
+              option.label.toLowerCase().includes(searchValue.toLowerCase())
+            )
+            .map((option) => (
+              <label
+                key={option.value}
+                className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+              >
+                <Checkbox
+                  checked={selected.includes(option.value)}
+                  onCheckedChange={(checked) =>
+                    onChange(
+                      checked
+                        ? [...selected, option.value]
+                        : selected.filter((value) => value !== option.value)
+                    )
+                  }
+                />
+                {option.label}
+              </label>
+            ))}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const normalizeSelections = (value: unknown, allLabel: string): string[] => {
+  if (Array.isArray(value)) {
+    return value.filter(
+      (item): item is string =>
+        typeof item === "string" && item !== allLabel
+    );
+  }
+  return typeof value === "string" && value && value !== allLabel
+    ? [value]
+    : [];
+};
+
 export default function PaymentProcessingOnly() {
   const { organization } = useOrgStore();
   const orgId = organization?.id;
@@ -121,17 +247,17 @@ export default function PaymentProcessingOnly() {
     securityDeposit: "",
   });
   const [filters, setFilters] = useState({
-    expenseType: "All Expense Type",
-    createdBy: "All Creators",
-    email: "All Emails",
-    eventName: "All Events",
-    location: "All Locations",
-    approvedBy: "All Approvers",
-    uniqueId: "All Unique IDs",
+    expenseType: [] as string[],
+    createdBy: [] as string[],
+    email: [] as string[],
+    eventName: [] as string[],
+    location: [] as string[],
+    approvedBy: [] as string[],
+    uniqueId: [] as string[],
     minAmount: "",
     maxAmount: "",
-    tdsDeduction: "All TDS Deductions",
-    securityDeposit: "All Security Deposits",
+    tdsDeduction: [] as string[],
+    securityDeposit: [] as string[],
     minActualAmount: "",
     maxActualAmount: "",
   });
@@ -145,7 +271,46 @@ export default function PaymentProcessingOnly() {
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          if (parsed.filters) setFilters(parsed.filters);
+          if (parsed.filters) {
+            const savedFilters = parsed.filters;
+            setFilters((prev) => ({
+              ...prev,
+              ...savedFilters,
+              expenseType: normalizeSelections(
+                savedFilters.expenseType,
+                "All Expense Type"
+              ),
+              createdBy: normalizeSelections(
+                savedFilters.createdBy,
+                "All Creators"
+              ),
+              email: normalizeSelections(savedFilters.email, "All Emails"),
+              eventName: normalizeSelections(
+                savedFilters.eventName,
+                "All Events"
+              ),
+              location: normalizeSelections(
+                savedFilters.location,
+                "All Locations"
+              ),
+              approvedBy: normalizeSelections(
+                savedFilters.approvedBy,
+                "All Approvers"
+              ),
+              uniqueId: normalizeSelections(
+                savedFilters.uniqueId,
+                "All Unique IDs"
+              ),
+              tdsDeduction: normalizeSelections(
+                savedFilters.tdsDeduction,
+                "All TDS Deductions"
+              ),
+              securityDeposit: normalizeSelections(
+                savedFilters.securityDeposit,
+                "All Security Deposits"
+              ),
+            }));
+          }
           if (parsed.searchQuery) setSearchQuery(parsed.searchQuery);
           if (parsed.filterOpen !== undefined) setFilterOpen(parsed.filterOpen);
           if (parsed.activeProcessingTab) setActiveProcessingTab(parsed.activeProcessingTab);
@@ -389,50 +554,50 @@ export default function PaymentProcessingOnly() {
   const filteredProcessingExpenses = useMemo(() => {
     return processingExpenses.filter((expense) => {
       if (
-        filters.expenseType !== "All Expense Type" &&
-        (expense.expense_type || "") !== filters.expenseType
+        filters.expenseType.length > 0 &&
+        !filters.expenseType.includes(expense.expense_type || "")
       ) {
         return false;
       }
 
       if (
-        filters.createdBy !== "All Creators" &&
-        (expense.creator_name || "") !== filters.createdBy
+        filters.createdBy.length > 0 &&
+        !filters.createdBy.includes(expense.creator_name || "")
       ) {
         return false;
       }
 
       if (
-        filters.email !== "All Emails" &&
-        (expense.bank_email || expense.email || "") !== filters.email
+        filters.email.length > 0 &&
+        !filters.email.includes(expense.bank_email || expense.email || "")
       ) {
         return false;
       }
 
       if (
-        filters.eventName !== "All Events" &&
-        (expense.event_title || "N/A") !== filters.eventName
+        filters.eventName.length > 0 &&
+        !filters.eventName.includes(expense.event_title || "N/A")
       ) {
         return false;
       }
 
       if (
-        filters.location !== "All Locations" &&
-        (expense.location || "") !== filters.location
+        filters.location.length > 0 &&
+        !filters.location.includes(expense.location || "")
       ) {
         return false;
       }
 
       if (
-        filters.approvedBy !== "All Approvers" &&
-        (expense.approver_name || "") !== filters.approvedBy
+        filters.approvedBy.length > 0 &&
+        !filters.approvedBy.includes(expense.approver_name || "")
       ) {
         return false;
       }
 
       if (
-        filters.uniqueId !== "All Unique IDs" &&
-        (expense.unique_id || "") !== filters.uniqueId
+        filters.uniqueId.length > 0 &&
+        !filters.uniqueId.includes(expense.unique_id || "")
       ) {
         return false;
       }
@@ -443,11 +608,11 @@ export default function PaymentProcessingOnly() {
 
       const tdsDeduction = getTdsDeductionAmount(expense);
       if (
-        filters.tdsDeduction !== "All TDS Deductions" &&
-        !(
-          (filters.tdsDeduction === "N/A" && !hasTdsDeduction(expense)) ||
-          (filters.tdsDeduction !== "N/A" &&
-            filters.tdsDeduction === getTdsDeductionOptionValue(expense))
+        filters.tdsDeduction.length > 0 &&
+        !filters.tdsDeduction.some((option) =>
+          option === "N/A"
+            ? !hasTdsDeduction(expense)
+            : option === getTdsDeductionOptionValue(expense)
         )
       ) {
         return false;
@@ -455,11 +620,11 @@ export default function PaymentProcessingOnly() {
 
       const securityDeposit = getSecurityDepositAmount(expense);
       if (
-        filters.securityDeposit !== "All Security Deposits" &&
-        !(
-          (filters.securityDeposit === "N/A" && !hasSecurityDeposit(expense)) ||
-          (filters.securityDeposit !== "N/A" &&
-            securityDeposit === Number(filters.securityDeposit))
+        filters.securityDeposit.length > 0 &&
+        !filters.securityDeposit.some((option) =>
+          option === "N/A"
+            ? !hasSecurityDeposit(expense)
+            : securityDeposit === Number(option)
         )
       ) {
         return false;
@@ -485,17 +650,17 @@ export default function PaymentProcessingOnly() {
 
   const clearFilters = () => {
     setFilters({
-      expenseType: "All Expense Type",
-      createdBy: "All Creators",
-      email: "All Emails",
-      eventName: "All Events",
-      location: "All Locations",
-      approvedBy: "All Approvers",
-      uniqueId: "All Unique IDs",
+      expenseType: [],
+      createdBy: [],
+      email: [],
+      eventName: [],
+      location: [],
+      approvedBy: [],
+      uniqueId: [],
       minAmount: "",
       maxAmount: "",
-      tdsDeduction: "All TDS Deductions",
-      securityDeposit: "All Security Deposits",
+      tdsDeduction: [],
+      securityDeposit: [],
       minActualAmount: "",
       maxActualAmount: "",
     });
@@ -1344,254 +1509,203 @@ export default function PaymentProcessingOnly() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <Label htmlFor="payments-filter-expense-type">Expense Type</Label>
-              <Select
-                value={filters.expenseType || "All Expense Type"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, expenseType: v }))
+              <PaymentMultiSelect
+                id="payments-filter-expense-type"
+                allLabel="All Expense Type"
+                options={expenseTypeOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Expense Type"
+                searchPlaceholder="Search expense type..."
+                searchValue={searchQuery.expenseType}
+                selected={filters.expenseType}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, expenseType: selected }))
                 }
-              >
-                <SelectTrigger id="payments-filter-expense-type" className="mt-2 w-full">
-                  <SelectValue placeholder="All Expense Type" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search expense type..."
-                  searchValue={searchQuery.expenseType}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, expenseType: v }))}
-                >
-                  <SelectItem value="All Expense Type">All Expense Type</SelectItem>
-                  {expenseTypeOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.expenseType.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, expenseType: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="payments-filter-created-by">Created By</Label>
-              <Select
-                value={filters.createdBy || "All Creators"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, createdBy: v }))
+              <PaymentMultiSelect
+                id="payments-filter-created-by"
+                allLabel="All Creators"
+                options={createdByOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Creators"
+                searchPlaceholder="Search creator..."
+                searchValue={searchQuery.createdBy}
+                selected={filters.createdBy}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, createdBy: selected }))
                 }
-              >
-                <SelectTrigger id="payments-filter-created-by" className="mt-2 w-full">
-                  <SelectValue placeholder="All Creators" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search creator..."
-                  searchValue={searchQuery.createdBy}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, createdBy: v }))}
-                >
-                  <SelectItem value="All Creators">All Creators</SelectItem>
-                  {createdByOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.createdBy.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, createdBy: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="payments-filter-email">Email</Label>
-              <Select
-                value={filters.email || "All Emails"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, email: v }))
+              <PaymentMultiSelect
+                id="payments-filter-email"
+                allLabel="All Emails"
+                options={emailOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Emails"
+                searchPlaceholder="Search email..."
+                searchValue={searchQuery.email}
+                selected={filters.email}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, email: selected }))
                 }
-              >
-                <SelectTrigger id="payments-filter-email" className="mt-2 w-full">
-                  <SelectValue placeholder="All Emails" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search email..."
-                  searchValue={searchQuery.email}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, email: v }))}
-                >
-                  <SelectItem value="All Emails">All Emails</SelectItem>
-                  {emailOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.email.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, email: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="payments-filter-event-name">Event Name</Label>
-              <Select
-                value={filters.eventName || "All Events"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, eventName: v }))
+              <PaymentMultiSelect
+                id="payments-filter-event-name"
+                allLabel="All Events"
+                options={eventNameOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Events"
+                searchPlaceholder="Search event..."
+                searchValue={searchQuery.eventName}
+                selected={filters.eventName}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, eventName: selected }))
                 }
-              >
-                <SelectTrigger id="payments-filter-event-name" className="mt-2 w-full">
-                  <SelectValue placeholder="All Events" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search event..."
-                  searchValue={searchQuery.eventName}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, eventName: v }))}
-                >
-                  <SelectItem value="All Events">All Events</SelectItem>
-                  {eventNameOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.eventName.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, eventName: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="payments-filter-location">Project of Expense</Label>
-              <Select
-                value={filters.location || "All Locations"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, location: v }))
+              <PaymentMultiSelect
+                id="payments-filter-location"
+                allLabel="All Projects"
+                options={locationOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Projects"
+                searchPlaceholder="Search project..."
+                searchValue={searchQuery.location}
+                selected={filters.location}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, location: selected }))
                 }
-              >
-                <SelectTrigger id="payments-filter-location" className="mt-2 w-full">
-                  <SelectValue placeholder="All Projects" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search project..."
-                  searchValue={searchQuery.location}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, location: v }))}
-                >
-                  <SelectItem value="All Locations">All Projects</SelectItem>
-                  {locationOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.location.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, location: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="payments-filter-approved-by">Approved By</Label>
-              <Select
-                value={filters.approvedBy || "All Approvers"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, approvedBy: v }))
+              <PaymentMultiSelect
+                id="payments-filter-approved-by"
+                allLabel="All Approvers"
+                options={approvedByOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Approvers"
+                searchPlaceholder="Search approver..."
+                searchValue={searchQuery.approvedBy}
+                selected={filters.approvedBy}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, approvedBy: selected }))
                 }
-              >
-                <SelectTrigger id="payments-filter-approved-by" className="mt-2 w-full">
-                  <SelectValue placeholder="All Approvers" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search approver..."
-                  searchValue={searchQuery.approvedBy}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, approvedBy: v }))}
-                >
-                  <SelectItem value="All Approvers">All Approvers</SelectItem>
-                  {approvedByOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.approvedBy.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, approvedBy: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="payments-filter-unique-id">Unique ID</Label>
-              <Select
-                value={filters.uniqueId || "All Unique IDs"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, uniqueId: v }))
+              <PaymentMultiSelect
+                id="payments-filter-unique-id"
+                allLabel="All Unique IDs"
+                options={uniqueIdOptions.map((option) => ({
+                  value: option,
+                  label: option,
+                }))}
+                placeholder="All Unique IDs"
+                searchPlaceholder="Search unique ID..."
+                searchValue={searchQuery.uniqueId}
+                selected={filters.uniqueId}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, uniqueId: selected }))
                 }
-              >
-                <SelectTrigger id="payments-filter-unique-id" className="mt-2 w-full">
-                  <SelectValue placeholder="All Unique IDs" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search unique ID..."
-                  searchValue={searchQuery.uniqueId}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, uniqueId: v }))}
-                >
-                  <SelectItem value="All Unique IDs">All Unique IDs</SelectItem>
-                  {uniqueIdOptions
-                    .filter((opt) => String(opt).toLowerCase().includes(searchQuery.uniqueId.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, uniqueId: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="payments-filter-tds">TDS Deduction</Label>
-              <Select
-                value={filters.tdsDeduction || "All TDS Deductions"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, tdsDeduction: v }))
+              <PaymentMultiSelect
+                id="payments-filter-tds"
+                allLabel="All TDS Deductions"
+                options={tdsDeductionOptions.map((option) => ({
+                  value: option,
+                  label: formatTdsDeductionOptionLabel(option),
+                }))}
+                placeholder="All TDS Deductions"
+                searchPlaceholder="Search TDS..."
+                searchValue={searchQuery.tdsDeduction}
+                selected={filters.tdsDeduction}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, tdsDeduction: selected }))
                 }
-              >
-                <SelectTrigger id="payments-filter-tds" className="mt-2 w-full">
-                  <SelectValue placeholder="All TDS Deductions" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search TDS..."
-                  searchValue={searchQuery.tdsDeduction}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, tdsDeduction: v }))}
-                >
-                  <SelectItem value="All TDS Deductions">All TDS Deductions</SelectItem>
-                  {tdsDeductionOptions
-                    .filter((opt) => formatTdsDeductionOptionLabel(opt).toLowerCase().includes(searchQuery.tdsDeduction.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {formatTdsDeductionOptionLabel(option)}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, tdsDeduction: value }))
+                }
+              />
             </div>
 
             <div>
               <Label htmlFor="payments-filter-security-deposit">Security Deposit</Label>
-              <Select
-                value={filters.securityDeposit || "All Security Deposits"}
-                onValueChange={(v) =>
-                  setFilters((prev) => ({ ...prev, securityDeposit: v }))
+              <PaymentMultiSelect
+                id="payments-filter-security-deposit"
+                allLabel="All Security Deposits"
+                options={securityDepositOptions.map((option) => ({
+                  value: option,
+                  label:
+                    option === "N/A"
+                      ? "N/A"
+                      : formatCurrency(Number(option)),
+                }))}
+                placeholder="All Security Deposits"
+                searchPlaceholder="Search security deposit..."
+                searchValue={searchQuery.securityDeposit}
+                selected={filters.securityDeposit}
+                onChange={(selected) =>
+                  setFilters((prev) => ({ ...prev, securityDeposit: selected }))
                 }
-              >
-                <SelectTrigger id="payments-filter-security-deposit" className="mt-2 w-full">
-                  <SelectValue placeholder="All Security Deposits" />
-                </SelectTrigger>
-                <SelectContent
-                  searchPlaceholder="Search security deposit..."
-                  searchValue={searchQuery.securityDeposit}
-                  onSearchChange={(v) => setSearchQuery((prev) => ({ ...prev, securityDeposit: v }))}
-                >
-                  <SelectItem value="All Security Deposits">All Security Deposits</SelectItem>
-                  {securityDepositOptions
-                    .filter((opt) => (opt === "N/A" ? "N/A" : formatCurrency(Number(opt))).toLowerCase().includes(searchQuery.securityDeposit.toLowerCase()))
-                    .map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option === "N/A" ? "N/A" : formatCurrency(Number(option))}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+                onSearchChange={(value) =>
+                  setSearchQuery((prev) => ({ ...prev, securityDeposit: value }))
+                }
+              />
             </div>
 
             <div>
