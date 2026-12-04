@@ -3934,6 +3934,9 @@ export default function NewExpensePage() {
                   }`}
                   placeholder="Type the purpose of this expense..."
                 />
+                <p className="text-xs text-gray-600">
+                  Mention proper reason for this expense ( Finance team bootcamp, supporting neugo ops, etc)
+                </p>
                 {errors.purpose_of_expense && (
                   <p
                     className="text-red-500 text-sm"
@@ -4860,6 +4863,9 @@ export default function NewExpensePage() {
                         }`}
                         placeholder="Type the purpose of this expense..."
                       />
+                      <p className="text-xs text-gray-600">
+                        Mention proper reason for this expense ( Finance team bootcamp, supporting neugo ops, etc)
+                      </p>
                       {errors[`purpose_of_expense-${id}`] && (
                         <p className="text-red-500 text-sm" role="alert">
                           {errors[`purpose_of_expense-${id}`]}
