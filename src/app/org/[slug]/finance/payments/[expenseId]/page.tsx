@@ -521,7 +521,7 @@ export default function PaymentProcessingDetails() {
                         : "N/A"}
                   </DetailItem>
                   <DetailItem label="Purpose of Expense" className="sm:col-span-2">
-                    {expense.custom_fields?.purpose_of_expense || "—"}
+                    {expense.custom_fields?.purpose_of_expense || "N/A"}
                   </DetailItem>
                   <DetailItem label="Description" className="sm:col-span-2">
                     {expense.custom_fields?.description || "—"}

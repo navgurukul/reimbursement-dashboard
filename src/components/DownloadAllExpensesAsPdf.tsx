@@ -164,6 +164,7 @@ export default function DownloadAllExpensesAsPdf({
                     // Add border to first page
                     addPageBorder();
                 }
+                const expenseFirstPage = doc.getNumberOfPages();
 
                 // ===== Header =====
                 let y = margin + padding;
@@ -453,6 +454,10 @@ export default function DownloadAllExpensesAsPdf({
                                 : "N/A",
                     ],
                     [
+                        "Purpose of Expense",
+                        getCustomFieldValue(expense.custom_fields, "purpose_of_expense") || "N/A",
+                    ],
+                    [
                         "Description",
                         expense.custom_fields?.description || expense.description || "—",
                     ],
@@ -515,14 +520,14 @@ export default function DownloadAllExpensesAsPdf({
 
                 y = (doc as any).lastAutoTable.finalY + 8;
 
-                // ===== Expense Signatures (below expense details) =====
+                // ===== Expense Signatures (at the bottom of the first page) =====
                 if (signatureUrl || approverSignatureUrl) {
-                    // Check if we need a new page
-                    if (y + 60 > pageHeight - margin - 20) {
-                        doc.addPage();
-                        addPageBorder();
-                        y = margin + padding;
-                    }
+                    const detailsEndPage = doc.getNumberOfPages();
+                    const detailsEndY = y;
+                    doc.setPage(expenseFirstPage);
+                    y = pageHeight - margin - padding - 60;
+                    const userSignatureX = margin + padding;
+                    const approverSignatureX = pageWidth / 2 + 5;
 
                     // Divider above signatures (dotted)
                     doc.setDrawColor(0);
@@ -540,6 +545,8 @@ export default function DownloadAllExpensesAsPdf({
                     doc.text("EXPENSE SIGNATURES:", margin + padding, y);
 
                     y += 8;
+                    const signatureLabelY = y;
+                    const signatureBoxY = y + 6;
 
                     // User Signature
                     if (signatureUrl) {
@@ -547,19 +554,18 @@ export default function DownloadAllExpensesAsPdf({
                             doc.setFont("helvetica", "normal");
                             doc.setFontSize(10);
                             doc.setTextColor(0, 0, 0);
-                            doc.text("User Signature:", margin + padding, y);
+                            doc.text("User Signature:", userSignatureX, signatureLabelY);
 
-                            y += 6;
                             const base64 = await convertImageUrlToBase64(signatureUrl);
-                            const maxW = 80;
+                            const maxW = 72;
                             const maxH = 15;
 
                             // Add image with preserved aspect ratio
                             doc.addImage(
                                 base64,
                                 "PNG",
-                                margin + padding + 4,
-                                y + 4,
+                                userSignatureX + 4,
+                                signatureBoxY + 4,
                                 maxW,
                                 maxH
                             );
@@ -570,25 +576,26 @@ export default function DownloadAllExpensesAsPdf({
                             doc.setLineWidth(0.3);
                             doc.setDrawColor(150);
                             (doc as any).setLineDash?.([2, 2], 0);
-                            doc.rect(margin + padding, y, boxW, boxH);
+                            doc.rect(userSignatureX, signatureBoxY, boxW, boxH);
                             (doc as any).setLineDash?.([]);
-
-                            y += boxH + 10;
                         } catch (err) {
                             // If image fails → show dashed placeholder with text
-                            const boxW = 120;
+                            const boxW = 80;
                             const boxH = 30;
                             doc.setLineWidth(0.3);
                             doc.setDrawColor(150);
                             (doc as any).setLineDash?.([2, 2], 0);
-                            doc.rect(margin + padding, y, boxW, boxH);
+                            doc.rect(userSignatureX, signatureBoxY, boxW, boxH);
                             (doc as any).setLineDash?.([]);
 
                             doc.setFont("helvetica", "italic");
                             doc.setFontSize(10);
                             doc.setTextColor(150, 150, 150);
-                            doc.text("Signature unavailable", margin + padding + 6, y + 15);
-                            y += boxH + 10;
+                            doc.text(
+                                "Signature unavailable",
+                                userSignatureX + 6,
+                                signatureBoxY + 15
+                            );
                         }
                     }
 
@@ -598,21 +605,24 @@ export default function DownloadAllExpensesAsPdf({
                             doc.setFont("helvetica", "normal");
                             doc.setFontSize(10);
                             doc.setTextColor(0, 0, 0);
-                            doc.text("Approver Signature:", margin + padding, y);
+                            doc.text(
+                                "Approver Signature:",
+                                approverSignatureX,
+                                signatureLabelY
+                            );
 
-                            y += 6;
                             const base64 = await convertImageUrlToBase64(
                                 approverSignatureUrl
                             );
-                            const maxW = 80;
+                            const maxW = 72;
                             const maxH = 15;
 
                             // Add image with preserved aspect ratio
                             doc.addImage(
                                 base64,
                                 "PNG",
-                                margin + padding + 4,
-                                y + 4,
+                                approverSignatureX + 4,
+                                signatureBoxY + 4,
                                 maxW,
                                 maxH
                             );
@@ -623,26 +633,37 @@ export default function DownloadAllExpensesAsPdf({
                             doc.setLineWidth(0.3);
                             doc.setDrawColor(150);
                             (doc as any).setLineDash?.([2, 2], 0);
-                            doc.rect(margin + padding, y, boxW, boxH);
+                            doc.rect(approverSignatureX, signatureBoxY, boxW, boxH);
                             (doc as any).setLineDash?.([]);
-
-                            y += boxH + 10;
                         } catch (err) {
                             // If image fails → show dashed placeholder with text
-                            const boxW = 120;
+                            const boxW = 80;
                             const boxH = 30;
                             doc.setLineWidth(0.3);
                             doc.setDrawColor(150);
                             (doc as any).setLineDash?.([2, 2], 0);
-                            doc.rect(margin + padding, y, boxW, boxH);
+                            doc.rect(approverSignatureX, signatureBoxY, boxW, boxH);
                             (doc as any).setLineDash?.([]);
 
                             doc.setFont("helvetica", "italic");
                             doc.setFontSize(10);
                             doc.setTextColor(150, 150, 150);
-                            doc.text("Signature unavailable", margin + padding + 6, y + 15);
-                            y += boxH + 10;
+                            doc.text(
+                                "Signature unavailable",
+                                approverSignatureX + 6,
+                                signatureBoxY + 15
+                            );
                         }
+                    }
+
+                    doc.setPage(detailsEndPage);
+                    y = detailsEndY;
+
+                    // Keep the existing continuation-page layout for following content.
+                    if (y + 60 > pageHeight - margin - 20) {
+                        doc.addPage();
+                        addPageBorder();
+                        y = margin + padding;
                     }
                 }
 

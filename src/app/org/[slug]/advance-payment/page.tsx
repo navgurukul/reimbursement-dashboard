@@ -11,6 +11,7 @@ import * as XLSX from "xlsx";
 import {
   IndianRupee,
   Pencil,
+  Loader2,
   Save,
   Trash2,
   Funnel,
@@ -461,6 +462,8 @@ export default function AdvancePaymentRecords() {
     open: boolean;
     record: any | null;
   }>({ open: false, record: null });
+  const [viewingRecordId, setViewingRecordId] = useState<string | null>(null);
+  const [loadingEditRecordId, setLoadingEditRecordId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({
     expense_type: "",
     event_id: "",
@@ -1304,21 +1307,40 @@ export default function AdvancePaymentRecords() {
   };
 
 
-  const openEditModal = (record: any) => {
-    setEditForm({
-      expense_type: record.expense_type || "",
-      event_id: record.event_id || "",
-      location: record.location || "",
-      approved_amount:
-        record.approved_amount !== undefined
-          ? String(record.approved_amount)
-          : record.amount !== undefined
-            ? String(record.amount)
-            : "",
-      utr: record.utr || "",
-      unique_id: record.unique_id || "",
-    });
-    setEditModal({ open: true, record });
+  const openEditModal = async (record: any) => {
+    setLoadingEditRecordId(record.id);
+    try {
+      const { data, error } = await supabase
+        .from("expense_new")
+        .select("expense_type, event_id, location, approved_amount, utr, unique_id")
+        .eq("id", record.id)
+        .single();
+
+      if (error) throw error;
+
+      const editRecord = { ...record, ...data };
+      setEditForm({
+        expense_type: editRecord.expense_type || "",
+        event_id: editRecord.event_id || "",
+        location: editRecord.location || "",
+        approved_amount:
+          editRecord.approved_amount !== undefined
+            ? String(editRecord.approved_amount)
+            : editRecord.amount !== undefined
+              ? String(editRecord.amount)
+              : "",
+        utr: editRecord.utr || "",
+        unique_id: editRecord.unique_id || "",
+      });
+      setEditModal({ open: true, record: editRecord });
+    } catch (error) {
+      toast.error("Failed to load record for editing", {
+        description:
+          error instanceof Error ? error.message : "An unexpected error occurred",
+      });
+    } finally {
+      setLoadingEditRecordId(null);
+    }
   };
 
   const handleSaveEdit = async () => {
@@ -2702,14 +2724,23 @@ export default function AdvancePaymentRecords() {
                               size="icon"
                               variant="ghost"
                               aria-label="View details"
-                              onClick={() =>
+                              disabled={
+                                viewingRecordId !== null ||
+                                loadingEditRecordId !== null
+                              }
+                              onClick={() => {
+                                setViewingRecordId(record.id);
                                 router.push(
                                   `/org/${slug}/advance-payment/${record.id}?tab=${activeTab}`
-                                )
-                              }
+                                );
+                              }}
                               className="size-8"
                             >
-                              <Eye className="w-4 h-4" />
+                              {viewingRecordId === record.id ? (
+                                <Loader2 className="size-4 animate-spin" />
+                              ) : (
+                                <Eye className="w-4 h-4" />
+                              )}
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>
@@ -2725,10 +2756,18 @@ export default function AdvancePaymentRecords() {
                               size="icon"
                               variant="ghost"
                               aria-label="Edit record"
+                              disabled={
+                                viewingRecordId !== null ||
+                                loadingEditRecordId !== null
+                              }
                               onClick={() => openEditModal(record)}
                               className="size-8"
                             >
-                              <Pencil className="w-4 h-4" />
+                              {loadingEditRecordId === record.id ? (
+                                <Loader2 className="size-4 animate-spin" />
+                              ) : (
+                                <Pencil className="w-4 h-4" />
+                              )}
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>
