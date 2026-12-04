@@ -4171,12 +4171,9 @@ export default function PaymentRecords() {
           <div className="space-y-6">
             <div className="space-y-2">
               <Label htmlFor="export-expense-date-mode">Date of Expense</Label>
-              <select
-                id="export-expense-date-mode"
-                className={nativeSelectClass}
+              <Select
                 value={exportDateFilters.expenseDateMode}
-                onChange={(e) => {
-                  const mode = e.target.value;
+                onValueChange={(mode) => {
                   setExportDateFilters((prev) => {
                     if (mode === "Single Date") {
                       return {
@@ -4201,34 +4198,47 @@ export default function PaymentRecords() {
                   });
                 }}
               >
-                <option>All Dates</option>
-                <option>Single Date</option>
-                <option>Custom Date</option>
-              </select>
+                <SelectTrigger
+                  id="export-expense-date-mode"
+                  className="mt-2 w-full"
+                >
+                  <SelectValue placeholder="All Dates" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All Dates">All Dates</SelectItem>
+                  <SelectItem value="Single Date">Single Date</SelectItem>
+                  <SelectItem value="Custom Date">Custom Date</SelectItem>
+                </SelectContent>
+              </Select>
 
               <div className="mt-3">
                 {exportDateFilters.expenseDateMode === "Single Date" ? (
                   <>
                     <Label htmlFor="export-expense-date">Select Date</Label>
-                    <select
-                      id="export-expense-date"
-                      className={nativeSelectClass}
-                      value={exportDateFilters.expenseStartDate}
-                      onChange={(e) =>
+                    <Select
+                      value={exportDateFilters.expenseStartDate || undefined}
+                      onValueChange={(date) =>
                         setExportDateFilters((prev) => ({
                           ...prev,
-                          expenseStartDate: e.target.value,
-                          expenseEndDate: e.target.value,
+                          expenseStartDate: date,
+                          expenseEndDate: date,
                         }))
                       }
                     >
-                      <option value="">Select Date</option>
-                      {expenseDateOptions.map((date) => (
-                        <option key={date} value={date}>
-                          {formatDateForDisplay(date)}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        id="export-expense-date"
+                        className="mt-2 w-full"
+                      >
+                        <SelectValue placeholder="Select Date" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {expenseDateOptions.map((date) => (
+                          <SelectItem key={date} value={date}>
+                            {formatDateForDisplay(date)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </>
                 ) : exportDateFilters.expenseDateMode === "Custom Date" ? (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -4269,12 +4279,9 @@ export default function PaymentRecords() {
 
             <div className="space-y-2">
               <Label htmlFor="export-paid-date-mode">Paid Date</Label>
-              <select
-                id="export-paid-date-mode"
-                className={nativeSelectClass}
+              <Select
                 value={exportDateFilters.paidDateMode}
-                onChange={(e) => {
-                  const mode = e.target.value;
+                onValueChange={(mode) => {
                   setExportDateFilters((prev) => {
                     if (mode === "Single Date") {
                       return {
@@ -4299,34 +4306,47 @@ export default function PaymentRecords() {
                   });
                 }}
               >
-                <option>All Dates</option>
-                <option>Single Date</option>
-                <option>Custom Date</option>
-              </select>
+                <SelectTrigger
+                  id="export-paid-date-mode"
+                  className="mt-2 w-full"
+                >
+                  <SelectValue placeholder="All Dates" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All Dates">All Dates</SelectItem>
+                  <SelectItem value="Single Date">Single Date</SelectItem>
+                  <SelectItem value="Custom Date">Custom Date</SelectItem>
+                </SelectContent>
+              </Select>
 
               <div className="mt-3">
                 {exportDateFilters.paidDateMode === "Single Date" ? (
                   <>
                     <Label htmlFor="export-paid-date">Select Date</Label>
-                    <select
-                      id="export-paid-date"
-                      className={nativeSelectClass}
-                      value={exportDateFilters.paidStartDate}
-                      onChange={(e) =>
+                    <Select
+                      value={exportDateFilters.paidStartDate || undefined}
+                      onValueChange={(date) =>
                         setExportDateFilters((prev) => ({
                           ...prev,
-                          paidStartDate: e.target.value,
-                          paidEndDate: e.target.value,
+                          paidStartDate: date,
+                          paidEndDate: date,
                         }))
                       }
                     >
-                      <option value="">Select Date</option>
-                      {paidDateOptions.map((date) => (
-                        <option key={date} value={date}>
-                          {formatDateForDisplay(date)}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        id="export-paid-date"
+                        className="mt-2 w-full"
+                      >
+                        <SelectValue placeholder="Select Date" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {paidDateOptions.map((date) => (
+                          <SelectItem key={date} value={date}>
+                            {formatDateForDisplay(date)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </>
                 ) : exportDateFilters.paidDateMode === "Custom Date" ? (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
