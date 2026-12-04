@@ -4444,19 +4444,25 @@ export default function PaymentRecords() {
             </div>
             <div>
               <Label htmlFor="quick-export-location">Project of Expense (Date of Expense)</Label>
-              <select
-                id="quick-export-location"
-                className={nativeSelectClass}
+              <Select
                 value={quickExportLocation}
-                onChange={(e) => setQuickExportLocation(e.target.value)}
+                onValueChange={setQuickExportLocation}
               >
-                <option value="All Locations">All Projects</option>
-                {quickExportLocationOptions.map((location) => (
-                  <option key={location} value={location}>
-                    {location}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  id="quick-export-location"
+                  className="mt-2 w-full"
+                >
+                  <SelectValue placeholder="All Projects" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All Locations">All Projects</SelectItem>
+                  {quickExportLocationOptions.map((location) => (
+                    <SelectItem key={location} value={location}>
+                      {location}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label htmlFor="quick-export-period">
@@ -4465,33 +4471,43 @@ export default function PaymentRecords() {
                   : "Week (Date of Expense)"}
               </Label>
               {quickExportMode === "weekly" ? (
-                <select
-                  id="quick-export-period"
-                  className={nativeSelectClass}
-                  value={quickExportDate}
-                  onChange={(e) => setQuickExportDate(e.target.value)}
+                <Select
+                  value={quickExportDate || undefined}
+                  onValueChange={setQuickExportDate}
                 >
-                  <option value="">Select week</option>
-                  {weeklyExpenseOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="quick-export-period"
+                    className="mt-2 w-full"
+                  >
+                    <SelectValue placeholder="Select week" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {weeklyExpenseOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               ) : (
-                <select
-                  id="quick-export-period"
-                  className={nativeSelectClass}
-                  value={quickExportDate}
-                  onChange={(e) => setQuickExportDate(e.target.value)}
+                <Select
+                  value={quickExportDate || undefined}
+                  onValueChange={setQuickExportDate}
                 >
-                  <option value="">Select month</option>
-                  {monthlyExpenseOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="quick-export-period"
+                    className="mt-2 w-full"
+                  >
+                    <SelectValue placeholder="Select month" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {monthlyExpenseOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
               <p className="mt-2 text-xs text-muted-foreground">
                 {quickExportMode === "weekly"
