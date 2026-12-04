@@ -455,7 +455,7 @@ export default function DownloadAllExpensesAsPdf({
                     ],
                     [
                         "Purpose of Expense",
-                        getCustomFieldValue(expense.custom_fields, "purpose_of_expense") || "—",
+                        getCustomFieldValue(expense.custom_fields, "purpose_of_expense") || "N/A",
                     ],
                     [
                         "Description",
