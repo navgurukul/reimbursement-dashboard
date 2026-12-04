@@ -2302,12 +2302,20 @@ export default function NewExpensePage() {
       }
     }
 
+    if (!String(formData.purpose_of_expense || "").trim()) {
+      newErrors["purpose_of_expense"] = "Purpose of Expense is required";
+    }
+
     // Validate expense items
     for (const itemId of expenseItems) {
       const item = expenseItemsData[itemId];
       const itemIsDirectPayment = isDirectPaymentValue(
         item?.unique_id || formData.unique_id || ""
       );
+      if (!String(item?.purpose_of_expense || "").trim()) {
+        newErrors[`purpose_of_expense-${itemId}`] =
+          "Purpose of Expense is required";
+      }
       if (!item.expense_type)
         newErrors[`expense_type-${itemId}`] = "Expense Type is required";
       if (!item.amount || isNaN(item.amount))
@@ -3910,6 +3918,7 @@ export default function NewExpensePage() {
                   className="text-sm font-medium text-gray-700"
                 >
                   Purpose of Expense
+                  <span className="text-red-500 ml-1 text-sm">*</span>
                 </Label>
                 <Textarea
                   id="purpose_of_expense"
@@ -3918,9 +3927,22 @@ export default function NewExpensePage() {
                   onChange={(e) =>
                     handleInputChange("purpose_of_expense", e.target.value)
                   }
-                  className="w-full min-h-[50px]"
+                  className={`w-full min-h-[50px] ${
+                    errors.purpose_of_expense
+                      ? "border-red-500 focus:border-red-500 focus:ring-red-500"
+                      : ""
+                  }`}
                   placeholder="Type the purpose of this expense..."
                 />
+                {errors.purpose_of_expense && (
+                  <p
+                    className="text-red-500 text-sm"
+                    role="alert"
+                    id="purpose_of_expense-error"
+                  >
+                    {errors.purpose_of_expense}
+                  </p>
+                )}
               </div>
 
               {/* Full Width Description */}
@@ -4818,6 +4840,7 @@ export default function NewExpensePage() {
                         className="text-sm font-medium text-gray-700"
                       >
                         Purpose of Expense
+                        <span className="text-red-500 ml-1 text-sm">*</span>
                       </Label>
                       <Textarea
                         id={`purpose_of_expense-${id}`}
@@ -4830,9 +4853,18 @@ export default function NewExpensePage() {
                             e.target.value
                           )
                         }
-                        className="w-full min-h-[50px]"
+                        className={`w-full min-h-[50px] ${
+                          errors[`purpose_of_expense-${id}`]
+                            ? "border-red-500 focus:border-red-500 focus:ring-red-500"
+                            : ""
+                        }`}
                         placeholder="Type the purpose of this expense..."
                       />
+                      {errors[`purpose_of_expense-${id}`] && (
+                        <p className="text-red-500 text-sm" role="alert">
+                          {errors[`purpose_of_expense-${id}`]}
+                        </p>
+                      )}
                     </div>
 
                     {/* Description (full width) */}
