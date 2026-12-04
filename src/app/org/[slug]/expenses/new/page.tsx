@@ -96,6 +96,7 @@ interface ExpenseItemData {
   amount: number;
   date: string;
   description: string;
+  purpose_of_expense?: string;
   expense_credit_person?: string;
   [key: string]: string | number | string[] | undefined;
 }
@@ -375,6 +376,7 @@ export default function NewExpensePage() {
         // date: new Date().toISOString().split("T")[0],
         date: new Date().toISOString().split("T")[0],
         description: "",
+        purpose_of_expense: "",
         unique_id: formData.unique_id || "",
         expense_credit_person: "",
         ...customFieldValues, // ✅ Add label-based custom fields
@@ -2586,6 +2588,9 @@ export default function NewExpensePage() {
         custom_fields["second_approver_name"] = formData.second_approver_name;
       }
 
+      custom_fields["purpose_of_expense"] =
+        formData.purpose_of_expense || "";
+
       if (voucherModalOpen) {
         custom_fields["description"] = formData.description || "Cash Voucher";
       }
@@ -2762,6 +2767,7 @@ export default function NewExpensePage() {
           // Prepare custom fields for the item
           const itemCustomFields: Record<string, any> = {
             description: item.description || "",
+            purpose_of_expense: item.purpose_of_expense || "",
           };
 
           if (itemApproverName) {
@@ -3898,6 +3904,25 @@ export default function NewExpensePage() {
                 })}
               </div>
 
+              <div className="space-y-2">
+                <Label
+                  htmlFor="purpose_of_expense"
+                  className="text-sm font-medium text-gray-700"
+                >
+                  Purpose of Expense
+                </Label>
+                <Textarea
+                  id="purpose_of_expense"
+                  name="purpose_of_expense"
+                  value={formData.purpose_of_expense || ""}
+                  onChange={(e) =>
+                    handleInputChange("purpose_of_expense", e.target.value)
+                  }
+                  className="w-full min-h-[50px]"
+                  placeholder="Type the purpose of this expense..."
+                />
+              </div>
+
               {/* Full Width Description */}
               {columns.map((col) => {
                 if (!col.visible || col.key !== "description") return null;
@@ -4785,6 +4810,29 @@ export default function NewExpensePage() {
                             )}
                           </div>
                         ))}
+                    </div>
+
+                    <div className="space-y-2 mt-5">
+                      <Label
+                        htmlFor={`purpose_of_expense-${id}`}
+                        className="text-sm font-medium text-gray-700"
+                      >
+                        Purpose of Expense
+                      </Label>
+                      <Textarea
+                        id={`purpose_of_expense-${id}`}
+                        name="purpose_of_expense"
+                        value={getExpenseItemValue(id, "purpose_of_expense")}
+                        onChange={(e) =>
+                          handleExpenseItemChange(
+                            id,
+                            "purpose_of_expense",
+                            e.target.value
+                          )
+                        }
+                        className="w-full min-h-[50px]"
+                        placeholder="Type the purpose of this expense..."
+                      />
                     </div>
 
                     {/* Description (full width) */}
