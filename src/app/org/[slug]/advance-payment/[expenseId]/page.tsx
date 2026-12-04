@@ -70,6 +70,7 @@ export default function RecordsDetails() {
   const [showCommentBox, setShowCommentBox] = useState(false);
   const [comment, setComment] = useState("");
   const [eventTitle, setEventTitle] = useState<string | null>(null);
+  const [showActivityHistory, setShowActivityHistory] = useState(false);
 
   useEffect(() => {
     const fetchExpense = async () => {
@@ -263,11 +264,31 @@ export default function RecordsDetails() {
         <div className="min-w-0 space-y-6">
           <div className="md:col-span-3">
             <Card>
-              <CardHeader className="flex flex-row items-center">
-                <Clock className="h-5 w-5 mr-2 text-muted-foreground" />
+              <CardHeader className="flex flex-row items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={
+                    showActivityHistory
+                      ? "Hide Activity History"
+                      : "Show Activity History"
+                  }
+                  aria-expanded={showActivityHistory}
+                  aria-controls="activity-history-content"
+                  onClick={() =>
+                    setShowActivityHistory((isVisible) => !isVisible)
+                  }
+                >
+                  <Clock className="h-5 w-5 text-muted-foreground" />
+                </Button>
                 <CardTitle>Activity History</CardTitle>
               </CardHeader>
-              <CardContent className="max-h-[500px] overflow-auto">
+              <CardContent
+                id="activity-history-content"
+                hidden={!showActivityHistory}
+                className="max-h-[500px] overflow-auto"
+              >
                 {loading ? (
                   <div className="space-y-3">
                     {[...Array(5)].map((_, i) => (
