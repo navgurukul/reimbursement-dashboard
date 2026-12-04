@@ -96,6 +96,7 @@ interface ExpenseItemData {
   amount: number;
   date: string;
   description: string;
+  purpose_of_expense?: string;
   expense_credit_person?: string;
   [key: string]: string | number | string[] | undefined;
 }
@@ -375,6 +376,7 @@ export default function NewExpensePage() {
         // date: new Date().toISOString().split("T")[0],
         date: new Date().toISOString().split("T")[0],
         description: "",
+        purpose_of_expense: "",
         unique_id: formData.unique_id || "",
         expense_credit_person: "",
         ...customFieldValues, // ✅ Add label-based custom fields
@@ -2300,12 +2302,20 @@ export default function NewExpensePage() {
       }
     }
 
+    if (!String(formData.purpose_of_expense || "").trim()) {
+      newErrors["purpose_of_expense"] = "Purpose of Expense is required";
+    }
+
     // Validate expense items
     for (const itemId of expenseItems) {
       const item = expenseItemsData[itemId];
       const itemIsDirectPayment = isDirectPaymentValue(
         item?.unique_id || formData.unique_id || ""
       );
+      if (!String(item?.purpose_of_expense || "").trim()) {
+        newErrors[`purpose_of_expense-${itemId}`] =
+          "Purpose of Expense is required";
+      }
       if (!item.expense_type)
         newErrors[`expense_type-${itemId}`] = "Expense Type is required";
       if (!item.amount || isNaN(item.amount))
@@ -2586,6 +2596,9 @@ export default function NewExpensePage() {
         custom_fields["second_approver_name"] = formData.second_approver_name;
       }
 
+      custom_fields["purpose_of_expense"] =
+        formData.purpose_of_expense || "";
+
       if (voucherModalOpen) {
         custom_fields["description"] = formData.description || "Cash Voucher";
       }
@@ -2762,6 +2775,7 @@ export default function NewExpensePage() {
           // Prepare custom fields for the item
           const itemCustomFields: Record<string, any> = {
             description: item.description || "",
+            purpose_of_expense: item.purpose_of_expense || "",
           };
 
           if (itemApproverName) {
@@ -3898,6 +3912,42 @@ export default function NewExpensePage() {
                 })}
               </div>
 
+              <div className="space-y-2">
+                <Label
+                  htmlFor="purpose_of_expense"
+                  className="text-sm font-medium text-gray-700"
+                >
+                  Purpose of Expense
+                  <span className="text-red-500 ml-1 text-sm">*</span>
+                </Label>
+                <Textarea
+                  id="purpose_of_expense"
+                  name="purpose_of_expense"
+                  value={formData.purpose_of_expense || ""}
+                  onChange={(e) =>
+                    handleInputChange("purpose_of_expense", e.target.value)
+                  }
+                  className={`w-full min-h-[50px] ${
+                    errors.purpose_of_expense
+                      ? "border-red-500 focus:border-red-500 focus:ring-red-500"
+                      : ""
+                  }`}
+                  placeholder="Type the purpose of this expense..."
+                />
+                <p className="text-xs text-gray-600">
+                  Mention proper reason for this expense ( Finance team bootcamp, supporting neugo ops, etc)
+                </p>
+                {errors.purpose_of_expense && (
+                  <p
+                    className="text-red-500 text-sm"
+                    role="alert"
+                    id="purpose_of_expense-error"
+                  >
+                    {errors.purpose_of_expense}
+                  </p>
+                )}
+              </div>
+
               {/* Full Width Description */}
               {columns.map((col) => {
                 if (!col.visible || col.key !== "description") return null;
@@ -4785,6 +4835,42 @@ export default function NewExpensePage() {
                             )}
                           </div>
                         ))}
+                    </div>
+
+                    <div className="space-y-2 mt-5">
+                      <Label
+                        htmlFor={`purpose_of_expense-${id}`}
+                        className="text-sm font-medium text-gray-700"
+                      >
+                        Purpose of Expense
+                        <span className="text-red-500 ml-1 text-sm">*</span>
+                      </Label>
+                      <Textarea
+                        id={`purpose_of_expense-${id}`}
+                        name="purpose_of_expense"
+                        value={getExpenseItemValue(id, "purpose_of_expense")}
+                        onChange={(e) =>
+                          handleExpenseItemChange(
+                            id,
+                            "purpose_of_expense",
+                            e.target.value
+                          )
+                        }
+                        className={`w-full min-h-[50px] ${
+                          errors[`purpose_of_expense-${id}`]
+                            ? "border-red-500 focus:border-red-500 focus:ring-red-500"
+                            : ""
+                        }`}
+                        placeholder="Type the purpose of this expense..."
+                      />
+                      <p className="text-xs text-gray-600">
+                        Mention proper reason for this expense ( Finance team bootcamp, supporting neugo ops, etc)
+                      </p>
+                      {errors[`purpose_of_expense-${id}`] && (
+                        <p className="text-red-500 text-sm" role="alert">
+                          {errors[`purpose_of_expense-${id}`]}
+                        </p>
+                      )}
                     </div>
 
                     {/* Description (full width) */}

@@ -1155,6 +1155,9 @@ export default function FinanceExpenseDetails() {
                           ? "Receipt Preview Below"
                           : "N/A"}
                   </DetailItem>
+                  <DetailItem label="Purpose of Expense" className="sm:col-span-2">
+                      {expense.custom_fields?.purpose_of_expense || "—"}
+                  </DetailItem>
                   <DetailItem label="Description" className="sm:col-span-2">
                       {expense.custom_fields?.description || "—"}
                   </DetailItem>
