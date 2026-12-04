@@ -2163,7 +2163,10 @@ export default function PaymentRecords() {
         const voucherDate = formatKotakVoucherDate(record.paid_approval_time);
         const serialNumber = record.serialNumber ?? "N/A";
         const refNo = bankRefNoMap?.get(record.id) ?? "N/A";
-        const narration = `Being paid to for ${expenseCreditPerson} PD Row no. - ${serialNumber} & REF NO. - ${refNo}`;
+        const purposeOfExpense =
+          getCustomFieldValue(record.custom_fields, "purpose_of_expense") ||
+          "N/A";
+        const narration = `Being paid to ${expenseCreditPerson} for ${purposeOfExpense} PD Row no. - ${serialNumber} & REF NO. - ${refNo}`;
         const ledgerAmount = formatAmountValue(record.amount);
 
         return [
@@ -2202,7 +2205,10 @@ export default function PaymentRecords() {
         exportBankType === "NO_BANK"
           ? "N/A"
           : bankRefNoMap?.get(record.id) ?? "N/A";
-      const narration = `Being paid to for ${beneficiaryName} PD Row no. - ${serialNumber} & REF NO. - ${refNo}`;
+      const purposeOfExpense =
+          getCustomFieldValue(record.custom_fields, "purpose_of_expense") ||
+          "N/A";
+      const narration = `Being paid to ${beneficiaryName} for ${purposeOfExpense} PD Row no. - ${serialNumber} & REF NO. - ${refNo}`;
 
       const voucherTypeName = exportBankType === "NGIDFC Current"
         ? "Expense IDFC"
@@ -2462,7 +2468,10 @@ export default function PaymentRecords() {
         const voucherDate = formatKotakVoucherDate(record.paid_approval_time);
         const serialNumber = record.serialNumber ?? "N/A";
         const refNo = bankRefNoMap?.get(record.id) ?? "N/A";
-        const narration = `Being paid to for ${expenseCreditPerson} PD Row no. - ${serialNumber} & REF NO. - ${refNo}`;
+           const purposeOfExpense =
+          getCustomFieldValue(record.custom_fields, "purpose_of_expense") ||
+          "N/A";
+        const narration = `Being paid to ${expenseCreditPerson} for ${purposeOfExpense} PD Row no. - ${serialNumber} & REF NO. - ${refNo}`;
         const ledgerAmount = formatAmountValue(record.amount);
 
         return [
@@ -2501,7 +2510,10 @@ export default function PaymentRecords() {
         exportBankType === "NO_BANK"
           ? "N/A"
           : bankRefNoMap?.get(record.id) ?? "N/A";
-      const narration = `Being paid to for ${beneficiaryName} PD Row no. - ${serialNumber} & REF NO. - ${refNo}`;
+      const purposeOfExpense =
+        getCustomFieldValue(record.custom_fields, "purpose_of_expense") ||
+        "N/A";
+      const narration = `Being paid to ${beneficiaryName} for ${purposeOfExpense} PD Row no. - ${serialNumber} & REF NO. - ${refNo}`;
 
       const voucherTypeName = exportBankType === "NGIDFC Current"
         ? "Expense IDFC"
