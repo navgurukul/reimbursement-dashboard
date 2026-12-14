@@ -210,6 +210,7 @@ export default function FinanceExpenseDetails() {
   const [savingDetails, setSavingDetails] = useState(false);
   const [locationOptions, setLocationOptions] = useState<string[]>([]);
   const [expenseTypeOptions, setExpenseTypeOptions] = useState<string[]>([]);
+  const [tdsPercentageOptions, setTdsPercentageOptions] = useState<string[]>([]);
   const [eventOptions, setEventOptions] = useState<{ id: string; title: string }[]>(
     []
   );
@@ -311,6 +312,23 @@ export default function FinanceExpenseDetails() {
             orgSettings.getByOrgId(orgId),
             expenseEvents.getByOrg(orgId),
           ]);
+
+          if (settingsRes.error) {
+            toast.error("Failed to load TDS deduction options", {
+              description: settingsRes.error.message,
+            });
+          } else {
+            setTdsPercentageOptions(
+              Array.from(
+                new Set(
+                  (settingsRes.data?.tds_percentage ?? [])
+                    .map((option) => option.trim())
+                    .filter(Boolean)
+                    .sort((a, b) => Number(a) - Number(b))
+                )
+              )
+            );
+          }
 
           if (settingsRes.data?.expense_columns) {
             const columns = settingsRes.data.expense_columns as any[];
@@ -1080,13 +1098,11 @@ export default function FinanceExpenseDetails() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">Select %</SelectItem>
-                            {Array.from({ length: 50 }, (_, idx) => idx + 1).map(
-                              (percent) => (
-                                <SelectItem key={percent} value={String(percent)}>
-                                  {percent}%
-                                </SelectItem>
-                              )
-                            )}
+                            {tdsPercentageOptions.map((percent) => (
+                              <SelectItem key={percent} value={percent}>
+                                {percent}%
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                         <span className="text-xs text-amber-700 font-medium">
