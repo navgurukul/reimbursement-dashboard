@@ -32,7 +32,15 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { FileText, Clock, ArrowLeft, Pencil, Save, CheckCircle } from "lucide-react";
+import {
+  FileText,
+  Clock,
+  ArrowLeft,
+  Pencil,
+  Save,
+  CheckCircle,
+  MoreHorizontal,
+} from "lucide-react";
 import { getResubmissionDetails, ResubmissionInfo } from "@/lib/features";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,7 +70,7 @@ function DetailItem({
   className,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
@@ -195,6 +203,7 @@ export default function FinanceExpenseDetails() {
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [tdsUpdating, setTdsUpdating] = useState(false);
+  const [tdsMetadataUpdating, setTdsMetadataUpdating] = useState(false);
   const [securityDepositUpdating, setSecurityDepositUpdating] = useState(false);
   const [securityDepositInput, setSecurityDepositInput] = useState("");
   const [showCommentBox, setShowCommentBox] = useState(false);
@@ -211,6 +220,9 @@ export default function FinanceExpenseDetails() {
   const [locationOptions, setLocationOptions] = useState<string[]>([]);
   const [expenseTypeOptions, setExpenseTypeOptions] = useState<string[]>([]);
   const [tdsPercentageOptions, setTdsPercentageOptions] = useState<string[]>([]);
+  const [tdsSectionOptions, setTdsSectionOptions] = useState<string[]>([]);
+  const [tdsNewCodeOptions, setTdsNewCodeOptions] = useState<string[]>([]);
+  const [showTdsAdditionalOptions, setShowTdsAdditionalOptions] = useState(false);
   const [eventOptions, setEventOptions] = useState<{ id: string; title: string }[]>(
     []
   );
@@ -325,6 +337,24 @@ export default function FinanceExpenseDetails() {
                     .map((option) => option.trim())
                     .filter(Boolean)
                     .sort((a, b) => Number(a) - Number(b))
+                )
+              )
+            );
+            setTdsSectionOptions(
+              Array.from(
+                new Set(
+                  (settingsRes.data?.section ?? [])
+                    .map((option) => option.trim())
+                    .filter(Boolean)
+                )
+              )
+            );
+            setTdsNewCodeOptions(
+              Array.from(
+                new Set(
+                  (settingsRes.data?.new_code ?? [])
+                    .map((option) => option.trim())
+                    .filter(Boolean)
                 )
               )
             );
@@ -701,6 +731,45 @@ export default function FinanceExpenseDetails() {
     }
 
     setTdsUpdating(false);
+  };
+
+  const handleTdsMetadataChange = async (
+    field: "tds_section" | "tds_new_code",
+    value: string
+  ) => {
+    if (!expense || typeof expenseId !== "string" || tdsMetadataUpdating) return;
+
+    const newValue = value === "none" ? null : value;
+    const previousValue = expense[field] ?? null;
+    setExpense((current: any) =>
+      current ? { ...current, [field]: newValue } : current
+    );
+    setTdsMetadataUpdating(true);
+
+    const updates =
+      field === "tds_section"
+        ? { tds_section: newValue }
+        : { tds_new_code: newValue };
+    const { error } = await supabase
+      .from("expense_new")
+      .update(updates)
+      .eq("id", expenseId);
+
+    if (error) {
+      setExpense((current: any) =>
+        current ? { ...current, [field]: previousValue } : current
+      );
+      toast.error(
+        `Failed to update ${field === "tds_section" ? "TDS section" : "TDS new code"}`,
+        { description: error.message }
+      );
+    } else {
+      toast.success(
+        `${field === "tds_section" ? "TDS section" : "TDS new code"} updated successfully`
+      );
+    }
+
+    setTdsMetadataUpdating(false);
   };
 
   const handleSecurityDepositSave = async () => {
@@ -1084,14 +1153,38 @@ export default function FinanceExpenseDetails() {
                         : "N/A"}
                   </DetailItem>
 
-                  <DetailItem label="TDS Deduction">
+                  <DetailItem
+                    label={
+                      <div className="flex items-center gap-1">
+                        <span>TDS Deduction</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-7"
+                          aria-label="Show TDS section and new code options"
+                          aria-expanded={showTdsAdditionalOptions}
+                          onClick={() =>
+                            setShowTdsAdditionalOptions((isOpen) => !isOpen)
+                          }
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    }
+                  >
                       <div className="flex flex-col items-start gap-2">
                         <Select
                           value={tdsPercentage ? String(tdsPercentage) : "none"}
                           onValueChange={(value) =>
                             handleTdsChange(value === "none" ? "" : value)
                           }
-                          disabled={tdsUpdating || securityDepositUpdating || processing}
+                          disabled={
+                            tdsUpdating ||
+                            tdsMetadataUpdating ||
+                            securityDepositUpdating ||
+                            processing
+                          }
                         >
                           <SelectTrigger aria-label="TDS deduction percentage" className="w-[110px]">
                             <SelectValue placeholder="Select %" />
@@ -1152,6 +1245,70 @@ export default function FinanceExpenseDetails() {
                         </span>
                       </div>
                   </DetailItem>
+                  {showTdsAdditionalOptions && (
+                    <>
+                      <DetailItem label="Section" className="sm:col-start-1">
+                        <Select
+                          value={expense?.tds_section ?? "none"}
+                          onValueChange={(value) =>
+                            handleTdsMetadataChange("tds_section", value)
+                          }
+                          disabled={
+                            tdsUpdating ||
+                            tdsMetadataUpdating ||
+                            securityDepositUpdating ||
+                            processing
+                          }
+                        >
+                          <SelectTrigger
+                            id="tds-section"
+                            aria-label="Section"
+                            className="w-full max-w-[220px]"
+                          >
+                            <SelectValue placeholder="Select Section" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">Select Section</SelectItem>
+                            {tdsSectionOptions.map((section) => (
+                              <SelectItem key={section} value={section}>
+                                {section}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </DetailItem>
+                      <DetailItem label="New Code">
+                        <Select
+                          value={expense?.tds_new_code ?? "none"}
+                          onValueChange={(value) =>
+                            handleTdsMetadataChange("tds_new_code", value)
+                          }
+                          disabled={
+                            tdsUpdating ||
+                            tdsMetadataUpdating ||
+                            securityDepositUpdating ||
+                            processing
+                          }
+                        >
+                          <SelectTrigger
+                            id="tds-new-code"
+                            aria-label="New Code"
+                            className="w-full max-w-[220px]"
+                          >
+                            <SelectValue placeholder="Select New Code" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">Select New Code</SelectItem>
+                            {tdsNewCodeOptions.map((newCode) => (
+                              <SelectItem key={newCode} value={newCode}>
+                                {newCode}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </DetailItem>
+                    </>
+                  )}
                   <DetailItem label="Net Payable Amount">
                     {formatCurrency(actualAmount)}
                   </DetailItem>
