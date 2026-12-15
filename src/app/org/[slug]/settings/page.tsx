@@ -82,6 +82,14 @@ import { Pagination, usePagination } from "@/components/pagination";
 import { organizations } from "@/lib/db";
 import { profiles } from "@/lib/db";
 import { PageHeader } from "@/components/page-header";
+import {
+  fetchTdsDropdownOptions,
+  saveTdsDropdownOptions,
+  tdsOptionFields,
+  emptyTdsDropdownSettings,
+  type TdsDropdownSettings,
+  type TdsOptionField,
+} from "@/lib/tds-options";
 
 interface ColumnConfig {
   key: string;
@@ -781,6 +789,126 @@ export default function SettingsPage() {
 
   const { organization } = useOrgStore();
   const orgId = organization?.id!;
+  const isOwner = userRole === "owner";
+
+  const [tdsOptions, setTdsOptions] = useState<TdsDropdownSettings>(
+    emptyTdsDropdownSettings
+  );
+  const [tdsOptionValues, setTdsOptionValues] = useState<
+    Record<TdsOptionField, string>
+  >({ tds_percentage: "", section: "", new_code: "" });
+  const [tdsOptionDeleteTarget, setTdsOptionDeleteTarget] = useState<{
+    field: TdsOptionField;
+    value: string;
+  } | null>(null);
+  const [isSavingTdsOption, setIsSavingTdsOption] = useState(false);
+  const [isDeletingTdsOption, setIsDeletingTdsOption] = useState(false);
+
+  useEffect(() => {
+    if (!orgId) return;
+
+    const loadTdsOptions = async () => {
+      const { data, error } = await fetchTdsDropdownOptions(orgId);
+      if (error) {
+        toast.error("Failed to load TDS dropdown options", {
+          description: error.message,
+        });
+        return;
+      }
+      setTdsOptions(data || emptyTdsDropdownSettings);
+    };
+
+    void loadTdsOptions();
+  }, [orgId]);
+
+  const validateTdsOptionValue = (
+    field: TdsOptionField,
+    rawValue: string,
+    excludeValue?: string
+  ) => {
+    const value = rawValue.trim();
+    if (!value) {
+      toast.error("Enter an option value");
+      return null;
+    }
+
+    if (
+      tdsOptions[field].some(
+        (option) =>
+          option !== excludeValue &&
+          option.toLowerCase() === value.toLowerCase()
+      )
+    ) {
+      toast.error("This option already exists");
+      return null;
+    }
+
+    return value;
+  };
+
+  const handleAddTdsOption = async (field: TdsOptionField) => {
+    if (!isOwner || !orgId || isSavingTdsOption || isDeletingTdsOption) return;
+    const value = validateTdsOptionValue(field, tdsOptionValues[field]);
+    if (!value) return;
+
+    setIsSavingTdsOption(true);
+    const updatedOptions = [...tdsOptions[field], value];
+    const { error } = await saveTdsDropdownOptions(
+      orgId,
+      field,
+      updatedOptions
+    );
+    setIsSavingTdsOption(false);
+
+    if (error) {
+      toast.error("Failed to add TDS dropdown option", {
+        description: error.message,
+      });
+      return;
+    }
+
+    setTdsOptions((current) => ({ ...current, [field]: updatedOptions }));
+    setTdsOptionValues((current) => ({ ...current, [field]: "" }));
+    toast.success("TDS dropdown option added");
+  };
+
+  const handleDeleteTdsOption = async () => {
+    if (
+      !isOwner ||
+      !orgId ||
+      !tdsOptionDeleteTarget ||
+      isSavingTdsOption ||
+      isDeletingTdsOption
+    ) {
+      return;
+    }
+
+    const { field, value } = tdsOptionDeleteTarget;
+    const updatedOptions = tdsOptions[field].filter(
+      (option) => option !== value
+    );
+    setIsDeletingTdsOption(true);
+    const { error } = await saveTdsDropdownOptions(
+      orgId,
+      field,
+      updatedOptions
+    );
+    setIsDeletingTdsOption(false);
+
+    if (error) {
+      toast.error("Failed to delete TDS dropdown option", {
+        description: error.message,
+      });
+      return;
+    }
+
+    setTdsOptions((current) => ({
+      ...current,
+      [field]: updatedOptions,
+    }));
+    setTdsOptionDeleteTarget(null);
+    toast.success("TDS dropdown option deleted");
+  };
 
   // Branding & Theming state
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -3456,6 +3584,135 @@ export default function SettingsPage() {
       </Card>
 
       <UserDisplayNamesSection />
+      {isOwner && (
+        <Card>
+          <CardHeader>
+            <CardTitle>TDS Dropdown Options</CardTitle>
+            <CardDescription>
+              Manage the TDS percentage, section, and new code options used in finance side.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {tdsOptionFields.map(({ field, label }) => {
+              const options = [...tdsOptions[field]].sort((a, b) =>
+                  field === "tds_percentage"
+                    ? Number(a) - Number(b)
+                    : a.localeCompare(b)
+                );
+
+              return (
+                <section key={field} className="space-y-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <h3 className="shrink-0 font-medium sm:w-24">{label}</h3>
+                    <Input
+                      className="w-64 max-w-full"
+                      type={field === "tds_percentage" ? "number" : "text"}
+                      min={field === "tds_percentage" ? 1 : undefined}
+                      max={field === "tds_percentage" ? 50 : undefined}
+                      step={field === "tds_percentage" ? 1 : undefined}
+                      value={tdsOptionValues[field]}
+                      onChange={(event) =>
+                        setTdsOptionValues((current) => ({
+                          ...current,
+                          [field]: event.target.value,
+                        }))
+                      }
+                      placeholder={`Add ${label} option`}
+                      aria-label={`Add ${label} option`}
+                    />
+                    <Button
+                      type="button"
+                      onClick={() => void handleAddTdsOption(field)}
+                      disabled={isSavingTdsOption || isDeletingTdsOption}
+                    >
+                      <Plus className="size-4" />
+                      Add {label}
+                    </Button>
+                  </div>
+                  {options.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      No {label} options added.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {options.map((option) => (
+                        <Badge
+                          key={`${field}-${option}`}
+                          variant="secondary"
+                          className="gap-1.5 pr-1"
+                        >
+                          {field === "tds_percentage" ? `${option}%` : option}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-5 text-muted-foreground hover:text-destructive"
+                            disabled={isSavingTdsOption || isDeletingTdsOption}
+                            aria-label={`Delete ${label} option ${option}`}
+                            onClick={() =>
+                              setTdsOptionDeleteTarget({ field, value: option })
+                            }
+                          >
+                            <span className="sr-only">
+                              Delete {label} option {option}
+                            </span>
+                            <X className="size-3.5" />
+                          </Button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                  {field !== "new_code" && <hr className="border-border" />}
+                </section>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      <AlertDialog
+        open={Boolean(tdsOptionDeleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingTdsOption) setTdsOptionDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete TDS dropdown option?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Remove{" "}
+              {tdsOptionDeleteTarget?.field === "tds_percentage"
+                ? `${tdsOptionDeleteTarget.value}%`
+                : tdsOptionDeleteTarget?.value}{" "}
+              from{" "}
+              {
+                tdsOptionFields.find(
+                  (item) => item.field === tdsOptionDeleteTarget?.field
+                )?.label
+              }{" "}
+              options?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={isDeletingTdsOption}
+              className="cursor-pointer"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isDeletingTdsOption}
+              className="cursor-pointer"
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDeleteTdsOption();
+              }}
+            >
+              {isDeletingTdsOption ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* </TabsContent> */}
       {/* </Tabs> */}
     </div>

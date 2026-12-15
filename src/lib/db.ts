@@ -155,6 +155,9 @@ export interface OrganizationSettings {
   branding: BrandingConfig;
   expense_type_approver_mapping?: ExpenseTypeApproverMappingEntry[];
   location_approver_mapping?: LocationApproverMappingEntry[];
+  tds_percentage?: string[];
+  section?: string[];
+  new_code?: string[];
   created_at: string;
   updated_at: string;
 }
