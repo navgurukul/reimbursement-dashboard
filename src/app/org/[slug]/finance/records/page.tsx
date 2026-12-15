@@ -170,7 +170,7 @@ function RecordsMultiSelect({
   onSearchChange,
 }: {
   id: string;
-  allLabel: string;
+  allLabel?: string;
   options: MultiSelectOption[];
   placeholder: string;
   searchPlaceholder: string;
@@ -221,13 +221,15 @@ function RecordsMultiSelect({
           className="mb-1"
         />
         <div className="max-h-56 overflow-y-auto">
-          <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent">
-            <Checkbox
-              checked={selected.length === 0}
-              onCheckedChange={() => onChange([])}
-            />
-            {allLabel}
-          </label>
+          {allLabel && (
+            <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent">
+              <Checkbox
+                checked={selected.length === 0}
+                onCheckedChange={() => onChange([])}
+              />
+              {allLabel}
+            </label>
+          )}
           {displayOptions
             .filter((option) =>
               option.label.toLowerCase().includes(searchValue.toLowerCase())
@@ -632,7 +634,8 @@ export default function PaymentRecords() {
   const [tdsExportDateMode, setTdsExportDateMode] = useState<
     "Date-wise" | "Custom Date Range" | "Monthly"
   >("Date-wise");
-  const [tdsExportDate, setTdsExportDate] = useState("");
+  const [tdsExportDate, setTdsExportDate] = useState<string[]>([]);
+  const [tdsExportDateSearch, setTdsExportDateSearch] = useState("");
   const [tdsExportStartDate, setTdsExportStartDate] = useState("");
   const [tdsExportEndDate, setTdsExportEndDate] = useState("");
   const [tdsExportMonth, setTdsExportMonth] = useState("");
@@ -2664,7 +2667,7 @@ export default function PaymentRecords() {
 
     if (tdsExportDateMode === "Date-wise") {
       tdsRecords = tdsRecords.filter(
-        (record) => toDateOnly(record.date) === tdsExportDate
+        (record) => tdsExportDate.includes(toDateOnly(record.date))
       );
     } else if (tdsExportDateMode === "Custom Date Range") {
       tdsRecords = tdsRecords.filter((record) => {
@@ -2757,7 +2760,9 @@ export default function PaymentRecords() {
 
     const dateLabel =
       tdsExportDateMode === "Date-wise"
-        ? tdsExportDate
+        ? tdsExportDate.length === 1
+          ? tdsExportDate[0]
+          : `${tdsExportDate.length}_Dates`
         : tdsExportDateMode === "Monthly"
           ? tdsExportMonth
           : `${tdsExportStartDate}_to_${tdsExportEndDate}`;
@@ -2887,8 +2892,8 @@ export default function PaymentRecords() {
   };
 
   const handleTdsExportNext = () => {
-    if (tdsExportDateMode === "Date-wise" && !tdsExportDate) {
-      toast.error("Please select a date for the TDS export");
+    if (tdsExportDateMode === "Date-wise" && tdsExportDate.length === 0) {
+      toast.error("Please select at least one date for the TDS export");
       return;
     }
     if (tdsExportDateMode === "Custom Date Range") {
@@ -2955,7 +2960,8 @@ export default function PaymentRecords() {
                   if (!(await ensureFullDatasetWithToast())) return;
                   setFormatExportType("tds");
                   setTdsExportDateMode("Date-wise");
-                  setTdsExportDate("");
+                  setTdsExportDate([]);
+                  setTdsExportDateSearch("");
                   setTdsExportStartDate("");
                   setTdsExportEndDate("");
                   setTdsExportMonth("");
@@ -4330,21 +4336,19 @@ export default function PaymentRecords() {
             {tdsExportDateMode === "Date-wise" && (
               <div>
                 <Label htmlFor="tds-export-date">Date of Expense</Label>
-                <Select
-                  value={tdsExportDate || undefined}
-                  onValueChange={setTdsExportDate}
-                >
-                  <SelectTrigger id="tds-export-date" className="mt-2 w-full">
-                    <SelectValue placeholder="Select date" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {tdsExpenseDateOptions.map((date) => (
-                      <SelectItem key={date} value={date}>
-                        {formatDateForDisplay(date)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <RecordsMultiSelect
+                  id="tds-export-date"
+                  placeholder="Select one or more dates"
+                  searchPlaceholder="Search expense dates..."
+                  searchValue={tdsExportDateSearch}
+                  onSearchChange={setTdsExportDateSearch}
+                  options={tdsExpenseDateOptions.map((date) => ({
+                    value: date,
+                    label: formatDateForDisplay(date),
+                  }))}
+                  selected={tdsExportDate}
+                  onChange={setTdsExportDate}
+                />
               </div>
             )}
 
