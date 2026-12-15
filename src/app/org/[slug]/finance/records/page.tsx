@@ -627,6 +627,15 @@ export default function PaymentRecords() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showExportDateModal, setShowExportDateModal] = useState(false);
   const [showFormatModal, setShowFormatModal] = useState(false);
+  const [formatExportType, setFormatExportType] = useState<"records" | "tds">("records");
+  const [showTdsExportModal, setShowTdsExportModal] = useState(false);
+  const [tdsExportDateMode, setTdsExportDateMode] = useState<
+    "Date-wise" | "Custom Date Range" | "Monthly"
+  >("Date-wise");
+  const [tdsExportDate, setTdsExportDate] = useState("");
+  const [tdsExportStartDate, setTdsExportStartDate] = useState("");
+  const [tdsExportEndDate, setTdsExportEndDate] = useState("");
+  const [tdsExportMonth, setTdsExportMonth] = useState("");
   const [exportBankType, setExportBankType] = useState<
     "ALL_RECORDS" | "NGIDFC Current" | "FCIDFC Current" | "KOTAK" | "NO_BANK" | ""
   >("");
@@ -1256,6 +1265,32 @@ export default function PaymentRecords() {
     return Array.from(uniqueDates).sort((a, b) => a.localeCompare(b));
   }, [filteredRecords, exportBankType, records, filters]);
 
+  const tdsExpenseDateOptions = useMemo(() => {
+    const uniqueDates = new Set<string>();
+    filteredRecords.forEach((record) => {
+      if (!hasTdsDeduction(record)) return;
+      const dateOnly = toDateOnly(record.date);
+      if (dateOnly) uniqueDates.add(dateOnly);
+    });
+    return Array.from(uniqueDates).sort((a, b) => a.localeCompare(b));
+  }, [filteredRecords]);
+
+  const tdsExpenseMonthOptions = useMemo(() => {
+    const uniqueMonths = new Set(
+      tdsExpenseDateOptions.map((date) => date.slice(0, 7))
+    );
+    return Array.from(uniqueMonths).sort((a, b) => a.localeCompare(b)).map((value) => {
+      const [year, month] = value.split("-").map(Number);
+      return {
+        value,
+        label: new Date(year, month - 1, 1).toLocaleString("en-GB", {
+          month: "long",
+          year: "numeric",
+        }),
+      };
+    });
+  }, [tdsExpenseDateOptions]);
+
   // Full mode loader: every paid record, enriched and sorted, exactly as the
   // page used to load on open. Now only runs when filters, exports or edit
   // need it, and only once per visit.
@@ -1415,6 +1450,15 @@ export default function PaymentRecords() {
             const matchedAccountHolder = matched?.account_holder || null;
             return {
               ...r,
+              bank_details: matched
+                ? {
+                    vendor_id: matched.vendor_id,
+                    account_holder: matchedAccountHolder,
+                    pan: matched.pan,
+                    email: matched.email,
+                    nonfc_fcra: matched.nonfc_fcra,
+                  }
+                : null,
               unique_id: r.unique_id || matched?.unique_id || "N/A",
               account_holder:
                 matchedAccountHolder ||
@@ -2615,13 +2659,139 @@ export default function PaymentRecords() {
     URL.revokeObjectURL(url);
   };
 
+  const getTdsCalculationExportData = () => {
+    let tdsRecords = filteredRecords.filter(hasTdsDeduction);
+
+    if (tdsExportDateMode === "Date-wise") {
+      tdsRecords = tdsRecords.filter(
+        (record) => toDateOnly(record.date) === tdsExportDate
+      );
+    } else if (tdsExportDateMode === "Custom Date Range") {
+      tdsRecords = tdsRecords.filter((record) => {
+        const date = toDateOnly(record.date);
+        return date >= tdsExportStartDate && date <= tdsExportEndDate;
+      });
+    } else {
+      tdsRecords = tdsRecords.filter(
+        (record) => toDateOnly(record.date).slice(0, 7) === tdsExportMonth
+      );
+    }
+
+    tdsRecords.sort((a, b) => {
+      const dateComparison = toDateOnly(a.date).localeCompare(toDateOnly(b.date));
+      if (dateComparison !== 0) return dateComparison;
+      return String(a.unique_id || "").localeCompare(String(b.unique_id || ""));
+    });
+
+    const headers = [
+      "Vendor ID",
+      "Name of Vendor",
+      "PAN",
+      "New Code",
+      "Email ID",
+      "NONFC/FCRA",
+    ];
+    const vendorRows = new Map<string, Array<string | number>>();
+
+    tdsRecords.forEach((record) => {
+      const bankDetails = record.bank_details || "N/A";
+      const vendorId = bankDetails?.vendor_id || "N/A";
+      const nameOfVendor = bankDetails?.account_holder || "N/A";
+      const pan = bankDetails?.pan || "N/A";
+      const newCode = record.tds_new_code ?? "N/A";
+      const email = bankDetails?.email || "N/A";
+      const nonfcFcra = bankDetails?.nonfc_fcra || "N/A";
+      const row: Array<string | number> = [
+        vendorId,
+        nameOfVendor,
+        pan,
+        newCode,
+        email,
+        nonfcFcra,
+      ];
+      const identity = vendorId
+        ? `${vendorId}|${newCode}`
+        : `${record.unique_id || record.id}|${newCode}`;
+      if (!vendorRows.has(identity)) vendorRows.set(identity, row);
+    });
+
+    const rows = Array.from(vendorRows.values()).sort((a, b) => {
+      const vendorIdComparison = String(a[0]).localeCompare(String(b[0]));
+      return vendorIdComparison || String(a[3]).localeCompare(String(b[3]));
+    });
+
+    const dateLabel =
+      tdsExportDateMode === "Date-wise"
+        ? tdsExportDate
+        : tdsExportDateMode === "Monthly"
+          ? tdsExportMonth
+          : `${tdsExportStartDate}_to_${tdsExportEndDate}`;
+    const fileName = `TDS_Calculation_Vendor_Sheet_${tdsExportDateMode.replace(/\s+/g, "_")}_${dateLabel}`;
+
+    return { headers, rows, fileName };
+  };
+
+  const exportTdsCalculationCSV = () => {
+    const { headers, rows, fileName } = getTdsCalculationExportData();
+    if (rows.length === 0) {
+      toast.error("No TDS records match the selected date filter");
+      return false;
+    }
+
+    const csvRows = [
+      headers,
+      ...rows,
+    ].map((row) =>
+      row
+        .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
+        .join(",")
+    );
+    const blob = new Blob([csvRows.join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${fileName}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    return true;
+  };
+
+  const exportTdsCalculationXLSX = () => {
+    const { headers, rows, fileName } = getTdsCalculationExportData();
+    if (rows.length === 0) {
+      toast.error("No TDS records match the selected date filter");
+      return false;
+    }
+
+    const data = [headers, ...rows];
+    const worksheet = XLSX.utils.aoa_to_sheet(data);
+    worksheet["!cols"] = headers.map((_, columnIndex) => {
+      const maxLength = data.reduce((length, row) => {
+        const value = row[columnIndex];
+        return Math.max(length, value === null || value === undefined ? 0 : String(value).length);
+      }, 0);
+      return { wch: Math.min(Math.max(maxLength + 2, 12), 60) };
+    });
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "TDS_Calculation_Vendor_Sheet");
+    XLSX.writeFile(workbook, `${fileName}.xlsx`);
+    return true;
+  };
+
   const handleExportXLSX = () => {
-    exportToXLSX();
+    const exported =
+      formatExportType === "tds" ? exportTdsCalculationXLSX() : (exportToXLSX(), true);
+    if (!exported) return;
     setShowFormatModal(false);
   };
 
   const handleExportCSV = () => {
-    exportToCSV();
+    const exported =
+      formatExportType === "tds" ? exportTdsCalculationCSV() : (exportToCSV(), true);
+    if (!exported) return;
     setShowFormatModal(false);
   };
 
@@ -2681,6 +2851,31 @@ export default function PaymentRecords() {
     setShowFormatModal(true);
   };
 
+  const handleTdsExportNext = () => {
+    if (tdsExportDateMode === "Date-wise" && !tdsExportDate) {
+      toast.error("Please select a date for the TDS export");
+      return;
+    }
+    if (tdsExportDateMode === "Custom Date Range") {
+      if (!tdsExportStartDate || !tdsExportEndDate) {
+        toast.error("Please select both dates for the TDS export");
+        return;
+      }
+      if (tdsExportStartDate > tdsExportEndDate) {
+        toast.error("The TDS export date range is invalid");
+        return;
+      }
+    }
+    if (tdsExportDateMode === "Monthly" && !tdsExportMonth) {
+      toast.error("Please select a month for the TDS export");
+      return;
+    }
+
+    setFormatExportType("tds");
+    setShowTdsExportModal(false);
+    setShowFormatModal(true);
+  };
+
   return (
     <div className="space-y-4">
 
@@ -2703,6 +2898,7 @@ export default function PaymentRecords() {
                 onClick={async () => {
                   // Exports work on the full list; load it first if needed.
                   if (!(await ensureFullDatasetWithToast())) return;
+                  setFormatExportType("records");
                   setExportRangeLabel("");
                   setExportLocationFilter("All Locations");
 
@@ -2722,6 +2918,24 @@ export default function PaymentRecords() {
               <Button
                 onClick={async () => {
                   if (!(await ensureFullDatasetWithToast())) return;
+                  setFormatExportType("tds");
+                  setTdsExportDateMode("Date-wise");
+                  setTdsExportDate("");
+                  setTdsExportStartDate("");
+                  setTdsExportEndDate("");
+                  setTdsExportMonth("");
+                  setShowTdsExportModal(true);
+                }}
+                className="flex-1 sm:flex-none"
+                variant="outline"
+              >
+                <Download className="w-4 h-4" />
+                TDS Calculation
+              </Button>
+              <Button
+                onClick={async () => {
+                  if (!(await ensureFullDatasetWithToast())) return;
+                  setFormatExportType("records");
                   setQuickExportMode("weekly");
                   setQuickExportLocation("All Locations");
                   setQuickExportDate("");
@@ -2741,12 +2955,6 @@ export default function PaymentRecords() {
           </Button>
         </div>
       </div>
-
-      {fullStatus === "loading" && (
-        <p className="text-xs text-muted-foreground">
-          Loading all records for filters and exports…
-        </p>
-      )}
       {fullStatus === "error" && (filterOpen || filtersActive) && (
         <p className="text-xs text-red-600">
           Could not load all records for filtering.{" "}
@@ -4049,6 +4257,122 @@ export default function PaymentRecords() {
               ) : (
                 "Delete"
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showTdsExportModal} onOpenChange={setShowTdsExportModal}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>TDS Calculation Export</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="tds-export-date-mode">Date Filter</Label>
+              <Select
+                value={tdsExportDateMode}
+                onValueChange={(value) =>
+                  setTdsExportDateMode(
+                    value as
+                      | "Date-wise"
+                      | "Custom Date Range"
+                      | "Monthly"
+                  )
+                }
+              >
+                <SelectTrigger id="tds-export-date-mode" className="mt-2 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Date-wise">Date-wise</SelectItem>
+                  <SelectItem value="Custom Date Range">Custom Date Range</SelectItem>
+                  <SelectItem value="Monthly">Monthly</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {tdsExportDateMode === "Date-wise" && (
+              <div>
+                <Label htmlFor="tds-export-date">Date of Expense</Label>
+                <Select
+                  value={tdsExportDate || undefined}
+                  onValueChange={setTdsExportDate}
+                >
+                  <SelectTrigger id="tds-export-date" className="mt-2 w-full">
+                    <SelectValue placeholder="Select date" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {tdsExpenseDateOptions.map((date) => (
+                      <SelectItem key={date} value={date}>
+                        {formatDateForDisplay(date)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {tdsExportDateMode === "Custom Date Range" && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="tds-export-from">From</Label>
+                  <Input
+                    id="tds-export-from"
+                    type="date"
+                    className="mt-2"
+                    value={tdsExportStartDate}
+                    onChange={(event) => setTdsExportStartDate(event.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="tds-export-to">To</Label>
+                  <Input
+                    id="tds-export-to"
+                    type="date"
+                    className="mt-2"
+                    value={tdsExportEndDate}
+                    onChange={(event) => setTdsExportEndDate(event.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {tdsExportDateMode === "Monthly" && (
+              <div>
+                <Label htmlFor="tds-export-month">Month</Label>
+                <Select
+                  value={tdsExportMonth || undefined}
+                  onValueChange={setTdsExportMonth}
+                >
+                  <SelectTrigger id="tds-export-month" className="mt-2 w-full">
+                    <SelectValue placeholder="Select month" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {tdsExpenseMonthOptions.map((month) => (
+                      <SelectItem key={month.value} value={month.value}>
+                        {month.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Dates use Date of Expense. The export lists each matching Vendor
+              ID and New Code combination once.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowTdsExportModal(false)}
+              className="cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleTdsExportNext} className="cursor-pointer">
+              Next
             </Button>
           </DialogFooter>
         </DialogContent>

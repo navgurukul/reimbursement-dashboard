@@ -126,11 +126,21 @@ export function enrichPaymentRecords(
 
     if (!ctx.bankIndex) {
       r.unique_id = row.unique_id || "N/A";
+      r.bank_details = null;
       return r;
     }
 
     const matched = ctx.bankIndex.get(String(row.unique_id || "").trim()) || null;
     const matchedAccountHolder = matched?.account_holder || null;
+    r.bank_details = matched
+      ? {
+          vendor_id: matched.vendor_id,
+          account_holder: matchedAccountHolder,
+          pan: matched.pan,
+          email: matched.email,
+          nonfc_fcra: matched.nonfc_fcra,
+        }
+      : null;
     r.unique_id = row.unique_id || matched?.unique_id || "N/A";
     r.account_holder = matchedAccountHolder || null;
     r.beneficiary_name = matchedAccountHolder || "N/A";
