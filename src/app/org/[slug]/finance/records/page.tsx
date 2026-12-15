@@ -2677,6 +2677,19 @@ export default function PaymentRecords() {
       );
     }
 
+    tdsRecords = tdsRecords.filter((record) =>
+      [
+        record.bank_details?.vendor_id,
+        record.bank_details?.account_holder,
+        record.bank_details?.pan,
+        record.bank_details?.email,
+        record.bank_details?.nonfc_fcra,
+      ].some((value) => {
+        const normalized = String(value ?? "").trim().toLowerCase();
+        return normalized !== "" && normalized !== "n/a";
+      })
+    );
+
     tdsRecords.sort((a, b) => {
       const dateComparison = toDateOnly(a.date).localeCompare(toDateOnly(b.date));
       if (dateComparison !== 0) return dateComparison;
@@ -2691,31 +2704,53 @@ export default function PaymentRecords() {
       "Email ID",
       "NONFC/FCRA",
     ];
-    const vendorRows = new Map<string, Array<string | number>>();
+    const vendorRows = new Map<
+      string,
+      { row: Array<string | number>; newCodes: Set<string> }
+    >();
 
     tdsRecords.forEach((record) => {
       const bankDetails = record.bank_details || "N/A";
       const vendorId = bankDetails?.vendor_id || "N/A";
       const nameOfVendor = bankDetails?.account_holder || "N/A";
       const pan = bankDetails?.pan || "N/A";
-      const newCode = record.tds_new_code ?? "N/A";
+      const newCode = String(record.tds_new_code ?? "").trim();
       const email = bankDetails?.email || "N/A";
       const nonfcFcra = bankDetails?.nonfc_fcra || "N/A";
       const row: Array<string | number> = [
         vendorId,
         nameOfVendor,
         pan,
-        newCode,
+        "",
         email,
         nonfcFcra,
       ];
-      const identity = vendorId
-        ? `${vendorId}|${newCode}`
-        : `${record.unique_id || record.id}|${newCode}`;
-      if (!vendorRows.has(identity)) vendorRows.set(identity, row);
+      const identity =
+        String(vendorId).trim().toLowerCase() !== "n/a"
+          ? `vendor:${String(vendorId).trim().toLowerCase()}`
+          : `details:${JSON.stringify(
+              [nameOfVendor, pan, email, nonfcFcra].map((value) =>
+                String(value).trim().toLowerCase()
+              )
+            )}`;
+      const vendor = vendorRows.get(identity) || {
+        row,
+        newCodes: new Set<string>(),
+      };
+      if (newCode && newCode.toLowerCase() !== "n/a") {
+        vendor.newCodes.add(newCode);
+      }
+      vendorRows.set(identity, vendor);
     });
 
-    const rows = Array.from(vendorRows.values()).sort((a, b) => {
+    const rows: Array<Array<string | number>> = Array.from(
+      vendorRows.values(),
+      ({ row, newCodes }) => [
+        ...row.slice(0, 3),
+        Array.from(newCodes).sort((a, b) => a.localeCompare(b)).join(", ") || "N/A",
+        ...row.slice(4),
+      ]
+    ).sort((a, b) => {
       const vendorIdComparison = String(a[0]).localeCompare(String(b[0]));
       return vendorIdComparison || String(a[3]).localeCompare(String(b[3]));
     });
@@ -2734,7 +2769,7 @@ export default function PaymentRecords() {
   const exportTdsCalculationCSV = () => {
     const { headers, rows, fileName } = getTdsCalculationExportData();
     if (rows.length === 0) {
-      toast.error("No TDS records match the selected date filter");
+      toast.error("No vendor details match the selected TDS date filter");
       return false;
     }
 
@@ -2761,7 +2796,7 @@ export default function PaymentRecords() {
   const exportTdsCalculationXLSX = () => {
     const { headers, rows, fileName } = getTdsCalculationExportData();
     if (rows.length === 0) {
-      toast.error("No TDS records match the selected date filter");
+      toast.error("No vendor details match the selected TDS date filter");
       return false;
     }
 
