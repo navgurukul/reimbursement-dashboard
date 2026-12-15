@@ -344,6 +344,12 @@ export default function RecordsDetails() {
                       ? formatCurrency(securityDepositAmount)
                       : "N/A"}
                   </DetailItem>
+                    <DetailItem label="Section">
+                    {expense.tds_section || "N/A"}
+                  </DetailItem>
+                  <DetailItem label="New Code">
+                    {expense.tds_new_code || "N/A"}
+                  </DetailItem>
                   <DetailItem label="Net Payable Amount">
                     {actualAmount !== null && actualAmount !== undefined
                       ? formatCurrency(Number(actualAmount))
