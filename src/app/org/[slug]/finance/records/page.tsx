@@ -2867,25 +2867,25 @@ export default function PaymentRecords() {
       const tdsPercentage = Number(tdsPercentageValue);
 
       return [
-        bankDetails?.vendor_id || "",
-        bankDetails?.nonfc_fcra || "",
-        paymentDate ? formatDateForDisplay(paymentDate) : "",
-        invoiceDate ? formatDateForDisplay(invoiceDate) : "",
-        record.expense_type || "",
-        bankDetails?.account_holder || "",
-        bankDetails?.pan || "",
-        record.tds_section || "",
-        record.tds_new_code || "",
+        bankDetails?.vendor_id || "---",
+        bankDetails?.nonfc_fcra || "---",
+        paymentDate ? formatDateForDisplay(paymentDate) : "---",
+        invoiceDate ? formatDateForDisplay(invoiceDate) : "---",
+        record.expense_type || "---",
+        bankDetails?.account_holder || "---",
+        bankDetails?.pan || "---",
+        record.tds_section || "---",
+        record.tds_new_code || "---",
         getBaseAmount(record),
         Number(record.amount ?? 0),
         tdsPercentageValue !== null &&
         tdsPercentageValue !== undefined &&
-        tdsPercentageValue !== "" &&
+        tdsPercentageValue !== "---" &&
         Number.isFinite(tdsPercentage)
           ? `${tdsPercentage}%`
-          : "",
-        getTdsAmount(record) ?? "",
-        getActualAmount(record) ?? "",
+          : "---",
+        getTdsAmount(record) ?? "---",
+        getActualAmount(record) ?? "---",
       ];
     });
 
