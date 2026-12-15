@@ -84,6 +84,9 @@ type BankDetail = {
   email: string;
   unique_id: string;
   advance_unique_id: string;
+  vendor_id?: string | null;
+  pan?: string | null;
+  nonfc_fcra?: string | null;
   direct_payment?: boolean | null;
   document_url?: string | null;
   user_id?: string | null;
@@ -137,6 +140,9 @@ function BankDetails() {
     "Email",
     "Unique ID",
     "Advance Unique ID",
+    "Vendor ID",
+    "PAN",
+    "NONFC/FCRA",
   ];
   const [selectedColumns, setSelectedColumns] = useState<string[]>(allColumns);
 
@@ -148,6 +154,9 @@ function BankDetails() {
     email: "",
     unique_id: "",
     advance_unique_id: "",
+    vendor_id: "",
+    pan: "",
+    nonfc_fcra: "",
     document_url: "",
     user_id: "",
   });
@@ -504,6 +513,9 @@ function BankDetails() {
       email: "",
       unique_id: "",
       advance_unique_id: "",
+      vendor_id: "",
+      pan: "",
+      nonfc_fcra: "",
       document_url: "",
       user_id: "",
     });
@@ -552,6 +564,12 @@ function BankDetails() {
         return row.unique_id || "";
       case "Advance Unique ID":
         return row.advance_unique_id || "";
+      case "Vendor ID":
+        return row.vendor_id || "";
+      case "PAN":
+        return row.pan || "";
+      case "NONFC/FCRA":
+        return row.nonfc_fcra || "";
       default:
         return "";
     }
@@ -642,6 +660,9 @@ function BankDetails() {
                 email: "",
                 unique_id: "",
                 advance_unique_id: "",
+                vendor_id: "",
+                pan: "",
+                nonfc_fcra: "",
                 document_url: "",
                 user_id: "",
               });
@@ -702,6 +723,9 @@ function BankDetails() {
                 { name: "email", label: "Email" },
                 { name: "unique_id", label: "Unique ID" },
                 { name: "advance_unique_id", label: "Advance Unique ID" },
+                { name: "vendor_id", label: "Vendor ID" },
+                { name: "pan", label: "PAN" },
+                { name: "nonfc_fcra", label: "NONFC/FCRA" },
               ].map(({ name, label }) => (
                 <div key={name} className="min-w-0">
                   <label htmlFor={`bank-${name}`} className="block text-sm font-medium mb-1">
@@ -957,16 +981,19 @@ function BankDetails() {
               <TableHead className="px-4 py-3">Unique ID</TableHead>
               <TableHead className="px-4 py-3">Advance Unique ID</TableHead>
               <TableHead className="px-4 py-3">Direct Payment</TableHead>
+              <TableHead className="px-4 py-3">Vendor ID</TableHead>
+              <TableHead className="px-4 py-3">PAN</TableHead>
+              <TableHead className="px-4 py-3">NONFC/FCRA</TableHead>
               <TableHead className="px-4 py-3 text-center">Bank Document</TableHead>
               <TableHead className="px-4 py-3 text-center">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableSkeleton colSpan={10} rows={5} />
+              <TableSkeleton colSpan={13} rows={5} />
             ) : data.length === 0 ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={10} className="p-0">
+                <TableCell colSpan={13} className="p-0">
                   {/* Pinned to the visible width so it stays in view in this wide table */}
                   <EmptyState
                     icon={CreditCard}
@@ -992,11 +1019,14 @@ function BankDetails() {
                     {row.unique_id}
                   </TableCell>
                   <TableCell className="px-4 py-3 font-mono">
-                    {row.advance_unique_id || "Not Available"}
+                    {row.advance_unique_id || "N/A"}
                   </TableCell>
                   <TableCell className="px-4 py-3">
                     {row.direct_payment || "Not Available"}
                   </TableCell>
+                  <TableCell className="px-4 py-3">{row.vendor_id || "N/A"}</TableCell>
+                  <TableCell className="px-4 py-3">{row.pan || "N/A"}</TableCell>
+                  <TableCell className="px-4 py-3">{row.nonfc_fcra || "N/A"}</TableCell>
                   <TableCell className="px-4 py-3 text-center">
                     {row.document_url ? (
                       <DocumentLink url={row.document_url} />
@@ -1021,6 +1051,9 @@ function BankDetails() {
                           email: row.email || "",
                           unique_id: row.unique_id || "",
                           advance_unique_id: row.advance_unique_id || "",
+                          vendor_id: row.vendor_id || "",
+                          pan: row.pan || "",
+                          nonfc_fcra: row.nonfc_fcra || "",
                           document_url: row.document_url || "",
                           user_id: row.user_id || "",
                         });
