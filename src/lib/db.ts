@@ -267,6 +267,8 @@ export interface Expense {
   approved_amount?: number | null;
   tds_deduction_percentage?: number | null;
   tds_deduction_amount?: number | null;
+  tds_section?: string | null;
+  tds_new_code?: string | null;
   tds_round_off_amount?: number | null;
   security_deposit_amount?: number | null;
   actual_amount?: number | null;
