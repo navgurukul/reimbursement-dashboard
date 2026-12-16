@@ -2874,7 +2874,7 @@ export default function PaymentRecords() {
 
       return [
         bankDetails?.vendor_id || "---",
-        bankDetails?.nonfc_fcra || "---",
+        record.paid_by_bank || "---",
         paymentDate ? formatDateForDisplay(paymentDate) : "---",
         invoiceDate ? formatDateForDisplay(invoiceDate) : "---",
         record.expense_type || "---",
