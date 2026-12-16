@@ -1268,19 +1268,19 @@ export default function PaymentRecords() {
     return Array.from(uniqueDates).sort((a, b) => a.localeCompare(b));
   }, [filteredRecords, exportBankType, records, filters]);
 
-  const tdsExpenseDateOptions = useMemo(() => {
+  const tdsPaidDateOptions = useMemo(() => {
     const uniqueDates = new Set<string>();
     filteredRecords.forEach((record) => {
       if (!hasTdsDeduction(record)) return;
-      const dateOnly = toDateOnly(record.date);
+      const dateOnly = toDateOnly(record.paid_approval_time);
       if (dateOnly) uniqueDates.add(dateOnly);
     });
     return Array.from(uniqueDates).sort((a, b) => a.localeCompare(b));
   }, [filteredRecords]);
 
-  const tdsExpenseMonthOptions = useMemo(() => {
+  const tdsPaidMonthOptions = useMemo(() => {
     const uniqueMonths = new Set(
-      tdsExpenseDateOptions.map((date) => date.slice(0, 7))
+      tdsPaidDateOptions.map((date) => date.slice(0, 7))
     );
     return Array.from(uniqueMonths).sort((a, b) => a.localeCompare(b)).map((value) => {
       const [year, month] = value.split("-").map(Number);
@@ -1292,7 +1292,7 @@ export default function PaymentRecords() {
         }),
       };
     });
-  }, [tdsExpenseDateOptions]);
+  }, [tdsPaidDateOptions]);
 
   // Full mode loader: every paid record, enriched and sorted, exactly as the
   // page used to load on open. Now only runs when filters, exports or edit
@@ -2667,21 +2667,25 @@ export default function PaymentRecords() {
 
     if (tdsExportDateMode === "Date-wise") {
       tdsRecords = tdsRecords.filter(
-        (record) => tdsExportDate.includes(toDateOnly(record.date))
+        (record) =>
+          tdsExportDate.includes(toDateOnly(record.paid_approval_time))
       );
     } else if (tdsExportDateMode === "Custom Date Range") {
       tdsRecords = tdsRecords.filter((record) => {
-        const date = toDateOnly(record.date);
+        const date = toDateOnly(record.paid_approval_time);
         return date >= tdsExportStartDate && date <= tdsExportEndDate;
       });
     } else {
       tdsRecords = tdsRecords.filter(
-        (record) => toDateOnly(record.date).slice(0, 7) === tdsExportMonth
+        (record) =>
+          toDateOnly(record.paid_approval_time).slice(0, 7) === tdsExportMonth
       );
     }
 
     return tdsRecords.sort((a, b) => {
-      const dateComparison = toDateOnly(a.date).localeCompare(toDateOnly(b.date));
+      const dateComparison = toDateOnly(a.paid_approval_time).localeCompare(
+        toDateOnly(b.paid_approval_time)
+      );
       if (dateComparison !== 0) return dateComparison;
       return String(a.unique_id || "").localeCompare(String(b.unique_id || ""));
     });
@@ -2713,7 +2717,9 @@ export default function PaymentRecords() {
     );
 
     tdsRecords.sort((a, b) => {
-      const dateComparison = toDateOnly(a.date).localeCompare(toDateOnly(b.date));
+      const dateComparison = toDateOnly(a.paid_approval_time).localeCompare(
+        toDateOnly(b.paid_approval_time)
+      );
       if (dateComparison !== 0) return dateComparison;
       return String(a.unique_id || "").localeCompare(String(b.unique_id || ""));
     });
@@ -3008,16 +3014,16 @@ export default function PaymentRecords() {
 
   const handleTdsExportNext = () => {
     if (tdsExportDateMode === "Date-wise" && tdsExportDate.length === 0) {
-      toast.error("Please select at least one date for the TDS export");
+      toast.error("Please select at least one paid date for the TDS export");
       return;
     }
     if (tdsExportDateMode === "Custom Date Range") {
       if (!tdsExportStartDate || !tdsExportEndDate) {
-        toast.error("Please select both dates for the TDS export");
+        toast.error("Please select both paid dates for the TDS export");
         return;
       }
       if (tdsExportStartDate > tdsExportEndDate) {
-        toast.error("The TDS export date range is invalid");
+        toast.error("The TDS export paid date range is invalid");
         return;
       }
     }
@@ -4425,7 +4431,7 @@ export default function PaymentRecords() {
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label htmlFor="tds-export-date-mode">Date Filter</Label>
+              <Label htmlFor="tds-export-date-mode">Data Filter</Label>
               <Select
                 value={tdsExportDateMode}
                 onValueChange={(value) =>
@@ -4450,14 +4456,14 @@ export default function PaymentRecords() {
 
             {tdsExportDateMode === "Date-wise" && (
               <div>
-                <Label htmlFor="tds-export-date">Date of Expense</Label>
+                <Label htmlFor="tds-export-date">Paid Date</Label>
                 <RecordsMultiSelect
                   id="tds-export-date"
                   placeholder="Select one or more dates"
-                  searchPlaceholder="Search expense dates..."
+                  searchPlaceholder="Search paid dates..."
                   searchValue={tdsExportDateSearch}
                   onSearchChange={setTdsExportDateSearch}
-                  options={tdsExpenseDateOptions.map((date) => ({
+                  options={tdsPaidDateOptions.map((date) => ({
                     value: date,
                     label: formatDateForDisplay(date),
                   }))}
@@ -4503,7 +4509,7 @@ export default function PaymentRecords() {
                     <SelectValue placeholder="Select month" />
                   </SelectTrigger>
                   <SelectContent>
-                    {tdsExpenseMonthOptions.map((month) => (
+                    {tdsPaidMonthOptions.map((month) => (
                       <SelectItem key={month.value} value={month.value}>
                         {month.label}
                       </SelectItem>
@@ -4513,7 +4519,7 @@ export default function PaymentRecords() {
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              Dates use Date of Expense. The export lists each matching Vendor
+              Dates use Paid Date. The export lists each matching Vendor
               ID and New Code combination once.
             </p>
           </div>
