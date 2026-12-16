@@ -86,7 +86,6 @@ type BankDetail = {
   advance_unique_id: string;
   vendor_id?: string | null;
   pan?: string | null;
-  nonfc_fcra?: string | null;
   direct_payment?: boolean | null;
   document_url?: string | null;
   user_id?: string | null;
@@ -142,7 +141,6 @@ function BankDetails() {
     "Advance Unique ID",
     "Vendor ID",
     "PAN",
-    "NONFC/FCRA",
   ];
   const [selectedColumns, setSelectedColumns] = useState<string[]>(allColumns);
 
@@ -156,7 +154,6 @@ function BankDetails() {
     advance_unique_id: "",
     vendor_id: "",
     pan: "",
-    nonfc_fcra: "",
     document_url: "",
     user_id: "",
   });
@@ -515,7 +512,6 @@ function BankDetails() {
       advance_unique_id: "",
       vendor_id: "",
       pan: "",
-      nonfc_fcra: "",
       document_url: "",
       user_id: "",
     });
@@ -568,8 +564,6 @@ function BankDetails() {
         return row.vendor_id || "";
       case "PAN":
         return row.pan || "";
-      case "NONFC/FCRA":
-        return row.nonfc_fcra || "";
       default:
         return "";
     }
@@ -662,7 +656,6 @@ function BankDetails() {
                 advance_unique_id: "",
                 vendor_id: "",
                 pan: "",
-                nonfc_fcra: "",
                 document_url: "",
                 user_id: "",
               });
@@ -725,7 +718,6 @@ function BankDetails() {
                 { name: "advance_unique_id", label: "Advance Unique ID" },
                 { name: "vendor_id", label: "Vendor ID" },
                 { name: "pan", label: "PAN" },
-                { name: "nonfc_fcra", label: "NONFC/FCRA" },
               ].map(({ name, label }) => (
                 <div key={name} className="min-w-0">
                   <label htmlFor={`bank-${name}`} className="block text-sm font-medium mb-1">
@@ -983,17 +975,16 @@ function BankDetails() {
               <TableHead className="px-4 py-3">Direct Payment</TableHead>
               <TableHead className="px-4 py-3">Vendor ID</TableHead>
               <TableHead className="px-4 py-3">PAN</TableHead>
-              <TableHead className="px-4 py-3">NONFC/FCRA</TableHead>
               <TableHead className="px-4 py-3 text-center">Bank Document</TableHead>
               <TableHead className="px-4 py-3 text-center">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableSkeleton colSpan={13} rows={5} />
+              <TableSkeleton colSpan={12} rows={5} />
             ) : data.length === 0 ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={13} className="p-0">
+                <TableCell colSpan={12} className="p-0">
                   {/* Pinned to the visible width so it stays in view in this wide table */}
                   <EmptyState
                     icon={CreditCard}
@@ -1026,7 +1017,6 @@ function BankDetails() {
                   </TableCell>
                   <TableCell className="px-4 py-3">{row.vendor_id || "N/A"}</TableCell>
                   <TableCell className="px-4 py-3">{row.pan || "N/A"}</TableCell>
-                  <TableCell className="px-4 py-3">{row.nonfc_fcra || "N/A"}</TableCell>
                   <TableCell className="px-4 py-3 text-center">
                     {row.document_url ? (
                       <DocumentLink url={row.document_url} />
@@ -1053,7 +1043,6 @@ function BankDetails() {
                           advance_unique_id: row.advance_unique_id || "",
                           vendor_id: row.vendor_id || "",
                           pan: row.pan || "",
-                          nonfc_fcra: row.nonfc_fcra || "",
                           document_url: row.document_url || "",
                           user_id: row.user_id || "",
                         });

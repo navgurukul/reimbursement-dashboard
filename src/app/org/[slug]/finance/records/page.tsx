@@ -2744,7 +2744,7 @@ export default function PaymentRecords() {
       const pan = bankDetails?.pan || "N/A";
       const newCode = String(record.tds_new_code ?? "").trim();
       const email = bankDetails?.email || "N/A";
-      const nonfcFcra = bankDetails?.nonfc_fcra || "N/A";
+      const nonfcFcra = bankDetails?.nonfc_fcra || "---";
       const row: Array<string | number> = [
         vendorId,
         nameOfVendor,
