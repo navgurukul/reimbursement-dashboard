@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/useAuthStore";
-import { organizations, invites, InviteRow } from "@/lib/db";
+import { InviteRow } from "@/lib/db";
 import supabase from "@/lib/supabase";
 import { Check } from "lucide-react";
 import {
@@ -202,25 +202,25 @@ export function SignupForm({
 
       // Handle invite logic based on type
       if (inviteType === "old" && invite && token) {
-        // Old invite system logic
-        const { error: linkError } = await organizations.addUser(
-          invite.org_id,
-          userId,
-          invite.role
-        );
-        if (linkError) throw linkError;
-        await invites.markUsed(token);
-
-        const { data: orgData, error: orgError } = await organizations.getById(
-          invite.org_id
-        );
-        if (orgError || !orgData) throw orgError;
+        const response = await fetch("/api/invite/use-link-signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            inviteId: token,
+            email: signUpEmail,
+            userId,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to join organization");
+        }
 
         setDialogState({
           status: "success",
           title: "Account created",
           description: "Please check your email to confirm your signup.",
-          nextHref: `/org/${orgData.slug}`,
+          nextHref: `/org/${data.organizationSlug}`,
         });
       } else if (inviteType === "new" && inviteLink && token) {
         // New invite link system logic
