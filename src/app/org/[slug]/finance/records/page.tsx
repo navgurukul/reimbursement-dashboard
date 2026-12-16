@@ -1268,19 +1268,19 @@ export default function PaymentRecords() {
     return Array.from(uniqueDates).sort((a, b) => a.localeCompare(b));
   }, [filteredRecords, exportBankType, records, filters]);
 
-  const tdsExpenseDateOptions = useMemo(() => {
+  const tdsPaidDateOptions = useMemo(() => {
     const uniqueDates = new Set<string>();
     filteredRecords.forEach((record) => {
       if (!hasTdsDeduction(record)) return;
-      const dateOnly = toDateOnly(record.date);
+      const dateOnly = toDateOnly(record.paid_approval_time);
       if (dateOnly) uniqueDates.add(dateOnly);
     });
     return Array.from(uniqueDates).sort((a, b) => a.localeCompare(b));
   }, [filteredRecords]);
 
-  const tdsExpenseMonthOptions = useMemo(() => {
+  const tdsPaidMonthOptions = useMemo(() => {
     const uniqueMonths = new Set(
-      tdsExpenseDateOptions.map((date) => date.slice(0, 7))
+      tdsPaidDateOptions.map((date) => date.slice(0, 7))
     );
     return Array.from(uniqueMonths).sort((a, b) => a.localeCompare(b)).map((value) => {
       const [year, month] = value.split("-").map(Number);
@@ -1292,7 +1292,7 @@ export default function PaymentRecords() {
         }),
       };
     });
-  }, [tdsExpenseDateOptions]);
+  }, [tdsPaidDateOptions]);
 
   // Full mode loader: every paid record, enriched and sorted, exactly as the
   // page used to load on open. Now only runs when filters, exports or edit
@@ -2662,23 +2662,46 @@ export default function PaymentRecords() {
     URL.revokeObjectURL(url);
   };
 
-  const getTdsCalculationExportData = () => {
+  const getTdsCalculationRecords = () => {
     let tdsRecords = filteredRecords.filter(hasTdsDeduction);
 
     if (tdsExportDateMode === "Date-wise") {
       tdsRecords = tdsRecords.filter(
-        (record) => tdsExportDate.includes(toDateOnly(record.date))
+        (record) =>
+          tdsExportDate.includes(toDateOnly(record.paid_approval_time))
       );
     } else if (tdsExportDateMode === "Custom Date Range") {
       tdsRecords = tdsRecords.filter((record) => {
-        const date = toDateOnly(record.date);
+        const date = toDateOnly(record.paid_approval_time);
         return date >= tdsExportStartDate && date <= tdsExportEndDate;
       });
     } else {
       tdsRecords = tdsRecords.filter(
-        (record) => toDateOnly(record.date).slice(0, 7) === tdsExportMonth
+        (record) =>
+          toDateOnly(record.paid_approval_time).slice(0, 7) === tdsExportMonth
       );
     }
+
+    return tdsRecords.sort((a, b) => {
+      const dateComparison = toDateOnly(a.paid_approval_time).localeCompare(
+        toDateOnly(b.paid_approval_time)
+      );
+      if (dateComparison !== 0) return dateComparison;
+      return String(a.unique_id || "").localeCompare(String(b.unique_id || ""));
+    });
+  };
+
+  const getTdsExportDateLabel = () =>
+    tdsExportDateMode === "Date-wise"
+      ? tdsExportDate.length === 1
+        ? tdsExportDate[0]
+        : `${tdsExportDate.length}_Dates`
+      : tdsExportDateMode === "Monthly"
+        ? tdsExportMonth
+        : `${tdsExportStartDate}_to_${tdsExportEndDate}`;
+
+  const getTdsCalculationExportData = () => {
+    let tdsRecords = getTdsCalculationRecords();
 
     tdsRecords = tdsRecords.filter((record) =>
       [
@@ -2694,7 +2717,9 @@ export default function PaymentRecords() {
     );
 
     tdsRecords.sort((a, b) => {
-      const dateComparison = toDateOnly(a.date).localeCompare(toDateOnly(b.date));
+      const dateComparison = toDateOnly(a.paid_approval_time).localeCompare(
+        toDateOnly(b.paid_approval_time)
+      );
       if (dateComparison !== 0) return dateComparison;
       return String(a.unique_id || "").localeCompare(String(b.unique_id || ""));
     });
@@ -2719,7 +2744,7 @@ export default function PaymentRecords() {
       const pan = bankDetails?.pan || "N/A";
       const newCode = String(record.tds_new_code ?? "").trim();
       const email = bankDetails?.email || "N/A";
-      const nonfcFcra = bankDetails?.nonfc_fcra || "N/A";
+      const nonfcFcra = bankDetails?.nonfc_fcra || "---";
       const row: Array<string | number> = [
         vendorId,
         nameOfVendor,
@@ -2758,26 +2783,17 @@ export default function PaymentRecords() {
       return vendorIdComparison || String(a[3]).localeCompare(String(b[3]));
     });
 
-    const dateLabel =
-      tdsExportDateMode === "Date-wise"
-        ? tdsExportDate.length === 1
-          ? tdsExportDate[0]
-          : `${tdsExportDate.length}_Dates`
-        : tdsExportDateMode === "Monthly"
-          ? tdsExportMonth
-          : `${tdsExportStartDate}_to_${tdsExportEndDate}`;
+    const dateLabel = getTdsExportDateLabel();
     const fileName = `TDS_Calculation_Vendor_Sheet_${tdsExportDateMode.replace(/\s+/g, "_")}_${dateLabel}`;
 
     return { headers, rows, fileName };
   };
 
-  const exportTdsCalculationCSV = () => {
-    const { headers, rows, fileName } = getTdsCalculationExportData();
-    if (rows.length === 0) {
-      toast.error("No vendor details match the selected TDS date filter");
-      return false;
-    }
-
+  const downloadTdsCsv = (
+    headers: Array<string>,
+    rows: Array<Array<string | number>>,
+    fileName: string
+  ) => {
     const csvRows = [
       headers,
       ...rows,
@@ -2795,6 +2811,16 @@ export default function PaymentRecords() {
     link.download = `${fileName}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const exportTdsCalculationCSV = () => {
+    const { headers, rows, fileName } = getTdsCalculationExportData();
+    if (rows.length === 0) {
+      toast.error("No vendor details match the selected TDS date filter");
+      return false;
+    }
+
+    downloadTdsCsv(headers, rows, fileName);
     return true;
   };
 
@@ -2821,17 +2847,112 @@ export default function PaymentRecords() {
     return true;
   };
 
+  const getTdsPaymentDetailsExportData = () => {
+    const tdsRecords = getTdsCalculationRecords();
+    const headers = [
+      "Vendor ID",
+      "NONFC/FCRA",
+      "Payment Date",
+      "Invoice Date",
+      "Expense Name",
+      "Name of Vendor",
+      "PAN",
+      "Section",
+      "New Code",
+      "Basic Amount",
+      "Invoice Amount",
+      "TDS %",
+      "TDS Deducted",
+      "Paid Amount",
+    ];
+    const rows = tdsRecords.map((record) => {
+      const bankDetails = record.bank_details;
+      const paymentDate = toDateOnly(record.paid_approval_time);
+      const invoiceDate = toDateOnly(record.date);
+      const tdsPercentageValue = record.tds_deduction_percentage;
+      const tdsPercentage = Number(tdsPercentageValue);
+
+      return [
+        bankDetails?.vendor_id || "---",
+        record.paid_by_bank || "---",
+        paymentDate ? formatDateForDisplay(paymentDate) : "---",
+        invoiceDate ? formatDateForDisplay(invoiceDate) : "---",
+        record.expense_type || "---",
+        bankDetails?.account_holder || "---",
+        bankDetails?.pan || "---",
+        record.tds_section || "---",
+        record.tds_new_code || "---",
+        getBaseAmount(record),
+        Number(record.amount ?? 0),
+        tdsPercentageValue !== null &&
+        tdsPercentageValue !== undefined &&
+        tdsPercentageValue !== "---" &&
+        Number.isFinite(tdsPercentage)
+          ? `${tdsPercentage}%`
+          : "---",
+        getTdsAmount(record) ?? "---",
+        getActualAmount(record) ?? "---",
+      ];
+    });
+
+    const dateLabel = getTdsExportDateLabel();
+    const fileName = `TDS_Calculation_Payment_Details_${tdsExportDateMode.replace(/\s+/g, "_")}_${dateLabel}`;
+    return { headers, rows, fileName };
+  };
+
+  const exportTdsPaymentDetailsCSV = () => {
+    const { headers, rows, fileName } = getTdsPaymentDetailsExportData();
+    if (rows.length === 0) {
+      toast.error("No TDS payment details match the selected date filter");
+      return false;
+    }
+
+    downloadTdsCsv(headers, rows, fileName);
+    return true;
+  };
+
+  const exportTdsPaymentDetailsXLSX = () => {
+    const { headers, rows, fileName } = getTdsPaymentDetailsExportData();
+    if (rows.length === 0) {
+      toast.error("No TDS payment details match the selected date filter");
+      return false;
+    }
+
+    const data = [headers, ...rows];
+    const worksheet = XLSX.utils.aoa_to_sheet(data);
+    worksheet["!cols"] = headers.map((_, columnIndex) => {
+      const maxLength = data.reduce((length, row) => {
+        const value = row[columnIndex];
+        return Math.max(length, value === null || value === undefined ? 0 : String(value).length);
+      }, 0);
+      return { wch: Math.min(Math.max(maxLength + 2, 12), 60) };
+    });
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "TDS_Calculation_Payment_Details");
+    XLSX.writeFile(workbook, `${fileName}.xlsx`);
+    return true;
+  };
+
   const handleExportXLSX = () => {
-    const exported =
-      formatExportType === "tds" ? exportTdsCalculationXLSX() : (exportToXLSX(), true);
-    if (!exported) return;
+    if (formatExportType === "tds") {
+      const vendorExported = exportTdsCalculationXLSX();
+      const paymentDetailsExported = exportTdsPaymentDetailsXLSX();
+      if (!vendorExported || !paymentDetailsExported) return;
+    } else {
+      exportToXLSX();
+    }
     setShowFormatModal(false);
   };
 
   const handleExportCSV = () => {
-    const exported =
-      formatExportType === "tds" ? exportTdsCalculationCSV() : (exportToCSV(), true);
-    if (!exported) return;
+    if (formatExportType === "tds") {
+      const vendorExported = exportTdsCalculationCSV();
+      const paymentDetailsExported = exportTdsPaymentDetailsCSV();
+      if (!vendorExported || !paymentDetailsExported) return;
+    } else {
+      exportToCSV();
+    }
     setShowFormatModal(false);
   };
 
@@ -2893,16 +3014,16 @@ export default function PaymentRecords() {
 
   const handleTdsExportNext = () => {
     if (tdsExportDateMode === "Date-wise" && tdsExportDate.length === 0) {
-      toast.error("Please select at least one date for the TDS export");
+      toast.error("Please select at least one paid date for the TDS export");
       return;
     }
     if (tdsExportDateMode === "Custom Date Range") {
       if (!tdsExportStartDate || !tdsExportEndDate) {
-        toast.error("Please select both dates for the TDS export");
+        toast.error("Please select both paid dates for the TDS export");
         return;
       }
       if (tdsExportStartDate > tdsExportEndDate) {
-        toast.error("The TDS export date range is invalid");
+        toast.error("The TDS export paid date range is invalid");
         return;
       }
     }
@@ -4310,7 +4431,7 @@ export default function PaymentRecords() {
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label htmlFor="tds-export-date-mode">Date Filter</Label>
+              <Label htmlFor="tds-export-date-mode">Data Filter</Label>
               <Select
                 value={tdsExportDateMode}
                 onValueChange={(value) =>
@@ -4335,14 +4456,14 @@ export default function PaymentRecords() {
 
             {tdsExportDateMode === "Date-wise" && (
               <div>
-                <Label htmlFor="tds-export-date">Date of Expense</Label>
+                <Label htmlFor="tds-export-date">Paid Date</Label>
                 <RecordsMultiSelect
                   id="tds-export-date"
                   placeholder="Select one or more dates"
-                  searchPlaceholder="Search expense dates..."
+                  searchPlaceholder="Search paid dates..."
                   searchValue={tdsExportDateSearch}
                   onSearchChange={setTdsExportDateSearch}
-                  options={tdsExpenseDateOptions.map((date) => ({
+                  options={tdsPaidDateOptions.map((date) => ({
                     value: date,
                     label: formatDateForDisplay(date),
                   }))}
@@ -4388,7 +4509,7 @@ export default function PaymentRecords() {
                     <SelectValue placeholder="Select month" />
                   </SelectTrigger>
                   <SelectContent>
-                    {tdsExpenseMonthOptions.map((month) => (
+                    {tdsPaidMonthOptions.map((month) => (
                       <SelectItem key={month.value} value={month.value}>
                         {month.label}
                       </SelectItem>
@@ -4398,7 +4519,7 @@ export default function PaymentRecords() {
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              Dates use Date of Expense. The export lists each matching Vendor
+              Dates use Paid Date. The export lists each matching Vendor
               ID and New Code combination once.
             </p>
           </div>
