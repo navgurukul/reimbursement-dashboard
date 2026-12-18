@@ -48,6 +48,18 @@ returns boolean language sql stable security definer set search_path = '' as $$
                  where ou.org_id = p_org and ou.user_id = auth.uid() and ou.role in ('owner','admin'))
 $$;
 
+-- Org ids the current user belongs to / is owner or admin of. Policies use
+-- "org_id in (select ...)" so this runs once per query, not once per row (NavGurukul has ~22k expenses).
+create or replace function private.my_org_ids()
+returns setof uuid language sql stable security definer set search_path = '' as $$
+  select ou.org_id from public.organization_users ou where ou.user_id = auth.uid()
+$$;
+
+create or replace function private.my_finance_org_ids()
+returns setof uuid language sql stable security definer set search_path = '' as $$
+  select ou.org_id from public.organization_users ou where ou.user_id = auth.uid() and ou.role in ('owner','admin')
+$$;
+
 -- Has one of the roles in any org (for tables with no org_id: bank_details, lookup lists).
 create or replace function private.has_role_anywhere(p_roles text[])
 returns boolean language sql stable security definer set search_path = '' as $$
@@ -120,75 +132,75 @@ end $$;
 -- someone's behalf). Owner/admin: read and manage all (Bank Details page, Payment Processing export).
 -- ---------------------------------------------------------------------------
 create policy bank_details_select on public.bank_details for select to authenticated
-  using (lower(email) = private.my_email() or private.has_role_anywhere(array['owner','admin','manager']));
+  using (lower(email) = (select private.my_email()) or (select private.has_role_anywhere(array['owner','admin','manager'])));
 create policy bank_details_insert on public.bank_details for insert to authenticated
-  with check (lower(email) = private.my_email() or private.has_role_anywhere(array['owner','admin']));
+  with check (lower(email) = (select private.my_email()) or (select private.has_role_anywhere(array['owner','admin'])));
 create policy bank_details_update on public.bank_details for update to authenticated
-  using (lower(email) = private.my_email() or private.has_role_anywhere(array['owner','admin']))
-  with check (lower(email) = private.my_email() or private.has_role_anywhere(array['owner','admin']));
+  using (lower(email) = (select private.my_email()) or (select private.has_role_anywhere(array['owner','admin'])))
+  with check (lower(email) = (select private.my_email()) or (select private.has_role_anywhere(array['owner','admin'])));
 create policy bank_details_delete on public.bank_details for delete to authenticated
-  using (private.has_role_anywhere(array['owner','admin']));
+  using ((select private.has_role_anywhere(array['owner','admin'])));
 
 -- ---------------------------------------------------------------------------
 -- expense_new
 -- ---------------------------------------------------------------------------
 create policy expense_new_select on public.expense_new for select to authenticated
   using (
-    private.is_member(org_id) and (
-      user_id = auth.uid()
-      or approver_id = auth.uid()
-      or custom_fields ->> 'transferred_from_approver_id' = auth.uid()::text
-      or private.is_finance(org_id)
+    org_id in (select private.my_org_ids()) and (
+      user_id = (select auth.uid())
+      or approver_id = (select auth.uid())
+      or custom_fields ->> 'transferred_from_approver_id' = (select auth.uid())::text
+      or org_id in (select private.my_finance_org_ids())
       or event_id is not null            -- expense events: members see the event's expenses and totals
     )
   );
 create policy expense_new_insert on public.expense_new for insert to authenticated
-  with check (user_id = auth.uid() and private.is_member(org_id));
+  with check (user_id = (select auth.uid()) and org_id in (select private.my_org_ids()));
 create policy expense_new_update on public.expense_new for update to authenticated
   using (
-    private.is_member(org_id) and (
-      user_id = auth.uid()
-      or approver_id = auth.uid()
-      or private.is_finance(org_id)
+    org_id in (select private.my_org_ids()) and (
+      user_id = (select auth.uid())
+      or approver_id = (select auth.uid())
+      or org_id in (select private.my_finance_org_ids())
       or (event_id is not null and status = 'draft')
     )
   )
-  with check (private.is_member(org_id));   -- approver may hand the row to a second approver
+  with check (org_id in (select private.my_org_ids()));   -- approver may hand the row to a second approver
 create policy expense_new_delete on public.expense_new for delete to authenticated
-  using (private.is_finance(org_id) or (user_id = auth.uid() and status in ('draft','submitted')));
+  using (org_id in (select private.my_finance_org_ids()) or (user_id = (select auth.uid()) and status in ('draft','submitted')));
 
 -- ---------------------------------------------------------------------------
 -- vouchers: visible and editable wherever the parent expense is visible.
 -- ---------------------------------------------------------------------------
 create policy vouchers_select on public.vouchers for select to authenticated
-  using (created_by = auth.uid() or approver_id = auth.uid()
+  using (created_by = (select auth.uid()) or approver_id = (select auth.uid())
          or expense_id in (select e.id from public.expense_new e));
 create policy vouchers_insert on public.vouchers for insert to authenticated
-  with check (created_by = auth.uid());
+  with check (created_by = (select auth.uid()));
 create policy vouchers_update on public.vouchers for update to authenticated
-  using (created_by = auth.uid() or approver_id = auth.uid()
+  using (created_by = (select auth.uid()) or approver_id = (select auth.uid())
          or expense_id in (select e.id from public.expense_new e))
-  with check (created_by = auth.uid() or expense_id in (select e.id from public.expense_new e));
+  with check (created_by = (select auth.uid()) or expense_id in (select e.id from public.expense_new e));
 create policy vouchers_delete on public.vouchers for delete to authenticated
-  using (created_by = auth.uid()
-         or expense_id in (select e.id from public.expense_new e where private.is_finance(e.org_id)));
+  using (created_by = (select auth.uid())
+         or expense_id in (select e.id from public.expense_new e where e.org_id in (select private.my_finance_org_ids())));
 
 -- ---------------------------------------------------------------------------
 -- profiles: everyone in the same org can see names, emails and signatures (approver lists, PDFs).
 -- ---------------------------------------------------------------------------
 create policy profiles_select on public.profiles for select to authenticated
-  using (user_id = auth.uid() or private.shares_org(user_id));
+  using (user_id = (select auth.uid()) or private.shares_org(user_id));
 create policy profiles_insert on public.profiles for insert to authenticated
-  with check (user_id = auth.uid());
+  with check (user_id = (select auth.uid()));
 create policy profiles_update on public.profiles for update to authenticated
-  using (user_id = auth.uid() or private.is_finance_over(user_id))
-  with check (user_id = auth.uid() or private.is_finance_over(user_id));
+  using (user_id = (select auth.uid()) or private.is_finance_over(user_id))
+  with check (user_id = (select auth.uid()) or private.is_finance_over(user_id));
 
 -- ---------------------------------------------------------------------------
 -- organizations / organization_users
 -- ---------------------------------------------------------------------------
 create policy organizations_select on public.organizations for select to authenticated
-  using (private.is_member(id));
+  using (id in (select private.my_org_ids()));
 create policy organizations_insert on public.organizations for insert to authenticated
   with check (true);
 create policy organizations_update on public.organizations for update to authenticated
@@ -197,108 +209,108 @@ create policy organizations_delete on public.organizations for delete to authent
   using (private.org_role(id) = 'owner');
 
 create policy organization_users_select on public.organization_users for select to authenticated
-  using (user_id = auth.uid() or private.is_member(org_id));
+  using (user_id = (select auth.uid()) or org_id in (select private.my_org_ids()));
 -- Joining: first owner of a brand-new org, or with a matching email invite. Invite links join
 -- through the server (service role).
 create policy organization_users_insert on public.organization_users for insert to authenticated
   with check (
-    user_id = auth.uid() and (
+    user_id = (select auth.uid()) and (
       (role = 'owner' and private.org_is_empty(org_id))
       or private.has_invite(org_id, role)
     )
   );
 -- Owner/admin change roles; only an owner can make someone owner.
 create policy organization_users_update on public.organization_users for update to authenticated
-  using (private.is_finance(org_id))
-  with check (private.is_finance(org_id) and (role <> 'owner' or private.org_role(org_id) = 'owner'));
+  using (org_id in (select private.my_finance_org_ids()))
+  with check (org_id in (select private.my_finance_org_ids()) and (role <> 'owner' or private.org_role(org_id) = 'owner'));
 create policy organization_users_delete on public.organization_users for delete to authenticated
   using (private.org_role(org_id) = 'owner');
 
 -- ---------------------------------------------------------------------------
 -- Org-wide configuration: members read, owner/admin write.
 -- ---------------------------------------------------------------------------
-create policy org_settings_select on public.org_settings for select to authenticated using (private.is_member(org_id));
-create policy org_settings_insert on public.org_settings for insert to authenticated with check (private.is_finance(org_id));
+create policy org_settings_select on public.org_settings for select to authenticated using (org_id in (select private.my_org_ids()));
+create policy org_settings_insert on public.org_settings for insert to authenticated with check (org_id in (select private.my_finance_org_ids()));
 create policy org_settings_update on public.org_settings for update to authenticated
-  using (private.is_finance(org_id)) with check (private.is_finance(org_id));
+  using (org_id in (select private.my_finance_org_ids())) with check (org_id in (select private.my_finance_org_ids()));
 
-create policy policies_select on public.policies for select to authenticated using (private.is_member(org_id));
-create policy policies_insert on public.policies for insert to authenticated with check (private.is_finance(org_id));
+create policy policies_select on public.policies for select to authenticated using (org_id in (select private.my_org_ids()));
+create policy policies_insert on public.policies for insert to authenticated with check (org_id in (select private.my_finance_org_ids()));
 create policy policies_update on public.policies for update to authenticated
-  using (private.is_finance(org_id)) with check (private.is_finance(org_id));
-create policy policies_delete on public.policies for delete to authenticated using (private.is_finance(org_id));
+  using (org_id in (select private.my_finance_org_ids())) with check (org_id in (select private.my_finance_org_ids()));
+create policy policies_delete on public.policies for delete to authenticated using (org_id in (select private.my_finance_org_ids()));
 
-create policy org_expense_columns_select on public.org_expense_columns for select to authenticated using (private.is_member(org_id));
+create policy org_expense_columns_select on public.org_expense_columns for select to authenticated using (org_id in (select private.my_org_ids()));
 create policy org_expense_columns_write on public.org_expense_columns for all to authenticated
-  using (private.is_finance(org_id)) with check (private.is_finance(org_id));
+  using (org_id in (select private.my_finance_org_ids())) with check (org_id in (select private.my_finance_org_ids()));
 
 -- Lookup lists with no org_id.
 create policy expense_type_details_select on public.expense_type_details for select to authenticated
-  using (private.has_role_anywhere(array['owner','admin','manager','member']));
+  using ((select private.has_role_anywhere(array['owner','admin','manager','member'])));
 create policy expense_type_details_write on public.expense_type_details for all to authenticated
-  using (private.has_role_anywhere(array['owner','admin'])) with check (private.has_role_anywhere(array['owner','admin']));
+  using ((select private.has_role_anywhere(array['owner','admin']))) with check ((select private.has_role_anywhere(array['owner','admin'])));
 create policy project_of_expense_details_select on public.project_of_expense_details for select to authenticated
-  using (private.has_role_anywhere(array['owner','admin','manager','member']));
+  using ((select private.has_role_anywhere(array['owner','admin','manager','member'])));
 create policy project_of_expense_details_write on public.project_of_expense_details for all to authenticated
-  using (private.has_role_anywhere(array['owner','admin'])) with check (private.has_role_anywhere(array['owner','admin']));
+  using ((select private.has_role_anywhere(array['owner','admin']))) with check ((select private.has_role_anywhere(array['owner','admin'])));
 
 -- ---------------------------------------------------------------------------
 -- Invites. Look-ups by token and joins via links happen in server routes (service role).
 -- ---------------------------------------------------------------------------
 create policy invites_select on public.invites for select to authenticated
-  using (lower(email) = private.my_email() or private.is_finance(org_id));
-create policy invites_insert on public.invites for insert to authenticated with check (private.is_finance(org_id));
+  using (lower(email) = (select private.my_email()) or org_id in (select private.my_finance_org_ids()));
+create policy invites_insert on public.invites for insert to authenticated with check (org_id in (select private.my_finance_org_ids()));
 create policy invites_update on public.invites for update to authenticated
-  using (lower(email) = private.my_email() or private.is_finance(org_id))
-  with check (lower(email) = private.my_email() or private.is_finance(org_id));
-create policy invites_delete on public.invites for delete to authenticated using (private.is_finance(org_id));
+  using (lower(email) = (select private.my_email()) or org_id in (select private.my_finance_org_ids()))
+  with check (lower(email) = (select private.my_email()) or org_id in (select private.my_finance_org_ids()));
+create policy invites_delete on public.invites for delete to authenticated using (org_id in (select private.my_finance_org_ids()));
 
-create policy invite_links_select on public.invite_links for select to authenticated using (private.is_finance(org_id));
+create policy invite_links_select on public.invite_links for select to authenticated using (org_id in (select private.my_finance_org_ids()));
 create policy invite_links_write on public.invite_links for all to authenticated
-  using (private.is_finance(org_id)) with check (private.is_finance(org_id));
+  using (org_id in (select private.my_finance_org_ids())) with check (org_id in (select private.my_finance_org_ids()));
 
 create policy invite_link_usage_select on public.invite_link_usage for select to authenticated
-  using (user_id = auth.uid()
-         or invite_link_id in (select l.id from public.invite_links l where private.is_finance(l.org_id)));
+  using (user_id = (select auth.uid())
+         or invite_link_id in (select l.id from public.invite_links l where l.org_id in (select private.my_finance_org_ids())));
 
 -- ---------------------------------------------------------------------------
 -- Expense events, history, comments
 -- ---------------------------------------------------------------------------
-create policy expense_events_select on public.expense_events for select to authenticated using (private.is_member(org_id));
-create policy expense_events_insert on public.expense_events for insert to authenticated with check (private.is_finance(org_id));
+create policy expense_events_select on public.expense_events for select to authenticated using (org_id in (select private.my_org_ids()));
+create policy expense_events_insert on public.expense_events for insert to authenticated with check (org_id in (select private.my_finance_org_ids()));
 create policy expense_events_update on public.expense_events for update to authenticated
-  using (private.is_finance(org_id) or (private.is_member(org_id) and status = 'draft'))
-  with check (private.is_member(org_id));
+  using (org_id in (select private.my_finance_org_ids()) or (org_id in (select private.my_org_ids()) and status = 'draft'))
+  with check (org_id in (select private.my_org_ids()));
 create policy expense_events_delete on public.expense_events for delete to authenticated
-  using (private.is_finance(org_id) or (private.is_member(org_id) and status = 'draft'));
+  using (org_id in (select private.my_finance_org_ids()) or (org_id in (select private.my_org_ids()) and status = 'draft'));
 
 create policy expense_history_select on public.expense_history for select to authenticated
   using (expense_id in (select e.id from public.expense_new e));
 create policy expense_history_insert on public.expense_history for insert to authenticated
-  with check (user_id = auth.uid() and expense_id in (select e.id from public.expense_new e));
+  with check (user_id = (select auth.uid()) and expense_id in (select e.id from public.expense_new e));
 create policy expense_history_delete on public.expense_history for delete to authenticated
-  using (expense_id in (select e.id from public.expense_new e where private.is_finance(e.org_id)));
+  using (expense_id in (select e.id from public.expense_new e where e.org_id in (select private.my_finance_org_ids())));
 
 -- expense_comments.user_id is profiles.id, not the auth user id.
 create policy expense_comments_select on public.expense_comments for select to authenticated
   using (expense_id in (select e.id from public.expense_new e));
 create policy expense_comments_insert on public.expense_comments for insert to authenticated
-  with check (user_id in (select p.id from public.profiles p where p.user_id = auth.uid())
+  with check (user_id in (select p.id from public.profiles p where p.user_id = (select auth.uid()))
               and expense_id in (select e.id from public.expense_new e));
 create policy expense_comments_update on public.expense_comments for update to authenticated
-  using (user_id in (select p.id from public.profiles p where p.user_id = auth.uid()))
-  with check (user_id in (select p.id from public.profiles p where p.user_id = auth.uid()));
+  using (user_id in (select p.id from public.profiles p where p.user_id = (select auth.uid())))
+  with check (user_id in (select p.id from public.profiles p where p.user_id = (select auth.uid())));
 create policy expense_comments_delete on public.expense_comments for delete to authenticated
-  using (user_id in (select p.id from public.profiles p where p.user_id = auth.uid())
-         or expense_id in (select e.id from public.expense_new e where private.is_finance(e.org_id)));
+  using (user_id in (select p.id from public.profiles p where p.user_id = (select auth.uid()))
+         or expense_id in (select e.id from public.expense_new e where e.org_id in (select private.my_finance_org_ids())));
 
 -- ---------------------------------------------------------------------------
 -- removed_users: the removed person sees their own row (sidebar realtime); owners write.
 -- ---------------------------------------------------------------------------
 create policy removed_users_select on public.removed_users for select to authenticated
-  using (user_id = auth.uid() or private.has_role_anywhere(array['owner','admin']));
+  using (user_id = (select auth.uid()) or (select private.has_role_anywhere(array['owner','admin'])));
 create policy removed_users_insert on public.removed_users for insert to authenticated
-  with check (private.has_role_anywhere(array['owner']));
+  with check ((select private.has_role_anywhere(array['owner'])));
 
 -- expense_sequences (written by a SECURITY DEFINER trigger), legacy expenses and
 -- expense_approvers_view: RLS on, no policies -> no API access.
