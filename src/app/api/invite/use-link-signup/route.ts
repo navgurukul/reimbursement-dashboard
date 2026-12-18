@@ -1,17 +1,136 @@
 import { NextRequest, NextResponse } from "next/server";
-import supabase from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
-    const { linkId, email, userId } = await request.json();
+    const { linkId, inviteId, email, userId } = await request.json();
+    const hasLinkId = typeof linkId === "string" && linkId.length > 0;
+    const hasInviteId = typeof inviteId === "string" && inviteId.length > 0;
 
-    if (!linkId || !email || !userId) {
+    if (
+      hasLinkId === hasInviteId ||
+      typeof email !== "string" ||
+      typeof userId !== "string"
+    ) {
       return NextResponse.json(
-        { error: "Link ID, email, and user ID are required" },
+        { error: "Provide either a link ID or invite ID, plus email and user ID" },
         { status: 400 }
       );
+    }
+
+    // Runs without a session (right after sign-up), so the service role is used. Only accept
+    // a userId whose account has this email and was created in the last hour.
+    const supabase = getSupabaseAdmin();
+    const { data: authData, error: authError } =
+      await supabase.auth.admin.getUserById(userId);
+    const authUser = authData?.user;
+    const createdAt = authUser?.created_at
+      ? new Date(authUser.created_at).getTime()
+      : Number.NaN;
+    const accountAge = Date.now() - createdAt;
+    if (
+      authError ||
+      !authUser ||
+      authUser.email?.toLowerCase() !== email.trim().toLowerCase() ||
+      !Number.isFinite(accountAge) ||
+      accountAge < 0 ||
+      accountAge > 60 * 60 * 1000
+    ) {
+      return NextResponse.json({ error: "Invalid sign-up" }, { status: 403 });
+    }
+
+    if (inviteId) {
+      const { data: invite, error: inviteError } = await supabase
+        .from("invites")
+        .select("id, org_id, email, role, used")
+        .eq("id", inviteId)
+        .maybeSingle();
+
+      if (inviteError) {
+        console.error("Invite lookup error:", inviteError);
+        return NextResponse.json(
+          { error: "Failed to verify invitation" },
+          { status: 500 }
+        );
+      }
+      if (!invite || invite.used) {
+        return NextResponse.json(
+          { error: "Invalid or already used invitation" },
+          { status: 400 }
+        );
+      }
+      if (invite.email.toLowerCase() !== email.trim().toLowerCase()) {
+        return NextResponse.json(
+          { error: "This invitation belongs to a different email address" },
+          { status: 403 }
+        );
+      }
+
+      const { data: organization, error: organizationError } = await supabase
+        .from("organizations")
+        .select("slug")
+        .eq("id", invite.org_id)
+        .single();
+      if (organizationError || !organization) {
+        console.error("Invite organization lookup error:", organizationError);
+        return NextResponse.json(
+          { error: "Failed to load invited organization" },
+          { status: 500 }
+        );
+      }
+
+      const { data: membership, error: membershipLookupError } = await supabase
+        .from("organization_users")
+        .select("id")
+        .eq("org_id", invite.org_id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (membershipLookupError) {
+        console.error("Invite membership lookup error:", membershipLookupError);
+        return NextResponse.json(
+          { error: "Failed to verify organization membership" },
+          { status: 500 }
+        );
+      }
+
+      if (!membership) {
+        const { error: membershipError } = await supabase
+          .from("organization_users")
+          .insert({
+            org_id: invite.org_id,
+            user_id: userId,
+            role: invite.role,
+          });
+        if (membershipError) {
+          console.error("Invite membership insert error:", membershipError);
+          return NextResponse.json(
+            { error: "Failed to join organization" },
+            { status: 500 }
+          );
+        }
+      }
+
+      const { data: updatedInvite, error: updateError } = await supabase
+        .from("invites")
+        .update({ used: true })
+        .eq("id", inviteId)
+        .eq("used", false)
+        .select("id")
+        .maybeSingle();
+      if (updateError || !updatedInvite) {
+        console.error("Invite update error:", updateError);
+        return NextResponse.json(
+          { error: "Failed to complete invitation" },
+          { status: 500 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        organizationSlug: organization.slug,
+      });
     }
 
     // Check if link is valid
