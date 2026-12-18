@@ -1,6 +1,7 @@
 -- Row-Level Security for every public table.
 --
--- Applied to the Tech & Product project (technproduct-reimbursement) on 2026-12-02.
+-- Same policies as the Tech & Product and Sama projects, plus a lock-down of the
+-- expense_approvers view and of SECURITY DEFINER functions the app does not call (end of file).
 --
 -- Who sees what (roles come from organization_users.role):
 --   member   own expenses, vouchers, bank details; org members' names/signatures; org settings, policies.
@@ -301,5 +302,40 @@ create policy removed_users_insert on public.removed_users for insert to authent
 
 -- expense_sequences (written by a SECURITY DEFINER trigger), legacy expenses and
 -- expense_approvers_view: RLS on, no policies -> no API access.
+
+-- ---------------------------------------------------------------------------
+-- The expense_approvers view runs as its owner, so it would skip RLS. Nothing in the app uses it.
+-- ---------------------------------------------------------------------------
+do $$
+begin
+  if to_regclass('public.expense_approvers') is not null then
+    execute 'revoke all on public.expense_approvers from anon, authenticated';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- SECURITY DEFINER functions skip RLS. Anonymous visitors may call none of them, and signed-in
+-- users only the two the app calls (create_organization_properly, get_expense_approver).
+-- Trigger functions are left alone; the service role keeps its access.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  f record;
+begin
+  for f in
+    select p.oid::regprocedure as sig, p.proname
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.prosecdef
+      and p.prorettype <> 'trigger'::regtype
+  loop
+    execute format('revoke execute on function %s from public, anon', f.sig);
+    if f.proname in ('create_organization_properly', 'get_expense_approver') then
+      execute format('grant execute on function %s to authenticated', f.sig);
+    else
+      execute format('revoke execute on function %s from authenticated', f.sig);
+    end if;
+  end loop;
+end $$;
 
 commit;
