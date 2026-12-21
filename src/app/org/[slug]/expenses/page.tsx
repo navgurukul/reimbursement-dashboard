@@ -775,7 +775,7 @@ export default function ExpensesPage() {
     try {
       const { error } = await expenses.delete(deleteConfirmation.expenseId);
       if (error) throw error;
-      toast.success("Expense deleted successfully");
+      toast.success("Expense moved to Trash");
       // Re-fetch the current page and the counts.
       setReloadKey((k) => k + 1);
       setDeleteConfirmation({ isOpen: false, expenseId: null });
@@ -1699,8 +1699,8 @@ export default function ExpensesPage() {
           <DialogHeader>
             <DialogTitle>Delete Expense</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete this expense? This action cannot
-              be undone.
+              Are you sure you want to delete this expense? It moves to Trash,
+              where an owner can restore or permanently delete it.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

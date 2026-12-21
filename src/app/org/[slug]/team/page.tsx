@@ -3,7 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useOrgStore } from "@/store/useOrgStore";
 import { toast } from "sonner";
-import { organizations, profiles, RemovedUsers } from "@/lib/db";
+import { organizations, profiles } from "@/lib/db";
 import {
   Card,
   CardContent,
@@ -427,53 +427,15 @@ export default function TeamPage() {
     if (!org?.id) return;
 
     try {
-      // Get the organization user
-      const { data: orgUser, error: fetchError } =
-        await organizations.getMemberById(memberId);
-      if (fetchError || !orgUser) {
-        toast.error("User not found");
-        return;
-      }
-
-      const userId = orgUser.user_id;
-
-      // Get user profile
-      const { data: profile, error: profileError } = await profiles.getById(
-        userId
-      );
-      if (profileError || !profile) {
-        toast.error("Profile not found");
-        return;
-      }
-
-      // Backup into RemovedUsers
-      const insertResult = await RemovedUsers.create({
-        user_id: userId,
-        email: profile.email,
-        full_name: profile.full_name,
-        created_at: profile.created_at,
-        removable_at: new Date(),
-      });
-      if (insertResult.error) {
-        toast.error("Failed to backup user", {
-          description: insertResult.error.message,
-        });
-        return;
-      }
-
-      // Call the secure server-side API route instead of accessing env vars directly
-      const response = await fetch("/api/delete-auth-user", {
+      // The server moves the member (and their expenses) to Trash.
+      const response = await fetch("/api/team/remove-member", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId,
-          email: profile.email,
-        }),
+        body: JSON.stringify({ orgId: org.id, memberId }),
       });
+      const result = await response.json().catch(() => ({}));
 
-      const result = await response.json();
-
-      if (!result.success) {
+      if (!response.ok || !result.success) {
         toast.error("Failed to delete member", {
           description: result.error || "Please try again",
         });
@@ -484,7 +446,9 @@ export default function TeamPage() {
       setMembers((prev) => prev.filter((m) => m.id !== memberId));
 
       // Success toast
-      toast.success("Member deleted successfully");
+      toast.success("Member moved to Trash", {
+        description: "An owner can restore them from the Trash page.",
+      });
     } catch (error: any) {
       console.error("Error deleting member:", error);
       toast.error("Unexpected error", {
@@ -1176,8 +1140,9 @@ export default function TeamPage() {
                 Are you sure you want to delete this user?
               </DialogTitle>
               <DialogDescription>
-                This action cannot be undone. The user and their data will be
-                permanently removed from your organization.
+                The user loses access and, with their expenses, moves to Trash.
+                An owner can restore them or delete them permanently from
+                the Trash page.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
