@@ -275,6 +275,7 @@ export default function ExpensesPage() {
   const filterOptionsCache = useRef<Record<string, ExpenseFilterOptions>>({});
   const [navigatingEditId, setNavigatingEditId] = useState<string | null>(null);
   const [navigatingViewId, setNavigatingViewId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState<{
     isOpen: boolean;
     expenseId: string | null;
@@ -770,8 +771,9 @@ export default function ExpensesPage() {
   };
 
   const handleDeleteConfirm = async () => {
-    if (!deleteConfirmation.expenseId) return;
+    if (!deleteConfirmation.expenseId || isDeleting) return;
 
+    setIsDeleting(true);
     try {
       const { error } = await expenses.delete(deleteConfirmation.expenseId);
       if (error) throw error;
@@ -784,6 +786,8 @@ export default function ExpensesPage() {
         description: error.message,
       });
       setDeleteConfirmation({ isOpen: false, expenseId: null });
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -1692,6 +1696,7 @@ export default function ExpensesPage() {
       <Dialog
         open={deleteConfirmation.isOpen}
         onOpenChange={(open) =>
+          !isDeleting &&
           setDeleteConfirmation((prev) => ({ ...prev, isOpen: open }))
         }
       >
@@ -1699,13 +1704,14 @@ export default function ExpensesPage() {
           <DialogHeader>
             <DialogTitle>Delete Expense</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete this expense? It moves to Trash,
+              Are you sure you want to delete this expense? <br></br> It moves to Trash,
               where an owner can restore or permanently delete it.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
               variant="outline"
+              disabled={isDeleting}
               onClick={() =>
                 setDeleteConfirmation({ isOpen: false, expenseId: null })
               }
@@ -1715,8 +1721,10 @@ export default function ExpensesPage() {
             <Button
               variant="destructive"
               onClick={handleDeleteConfirm}
+              disabled={isDeleting}
             >
-              Delete
+              {isDeleting && <Spinner className="h-4 w-4" />}
+              {isDeleting ? "Deleting..." : "Delete"}
             </Button>
           </DialogFooter>
         </DialogContent>
