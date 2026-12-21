@@ -61,8 +61,8 @@ function ActionButtons({
       <Button size="sm" variant="outline" onClick={() => onPick({ action: "restore", item })}>
         <RotateCcw className="size-4" /> Restore
       </Button>
-      <Button size="sm" variant="destructive" onClick={() => onPick({ action: "purge", item })}>
-        <Trash2 className="size-4" /> Delete forever
+      <Button size="sm" variant="outline" onClick={() => onPick({ action: "purge", item })}>
+        <Trash2 className="size-4 text-red-600" /> Delete
       </Button>
     </div>
   );
@@ -293,8 +293,8 @@ export default function TrashPage() {
               Cancel
             </Button>
             <Button variant={purge ? "destructive" : "default"} disabled={busy} onClick={confirm}>
-              {busy && <Spinner className="mr-2 size-4" />}
-              {purge ? "Delete forever" : "Restore"}
+              {busy && <Spinner className="size-4" />}
+              {purge ? "Delete" : "Restore"}
             </Button>
           </DialogFooter>
         </DialogContent>
