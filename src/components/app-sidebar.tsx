@@ -16,6 +16,7 @@ import {
   Menu,
   Settings,
   Tags,
+  Trash2,
   UserCheck,
   UserRound,
   Users,
@@ -359,7 +360,12 @@ export function AppSidebar() {
           },
           {
             label: "Administration",
-            items: [{ title: "Settings", href: `${base}/settings`, icon: Settings }],
+            items: [
+              { title: "Settings", href: `${base}/settings`, icon: Settings },
+              ...(userRole === "owner"
+                ? [{ title: "Trash", href: `${base}/trash`, icon: Trash2 }]
+                : []),
+            ],
           },
         ]
       : []),

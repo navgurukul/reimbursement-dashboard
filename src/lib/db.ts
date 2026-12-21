@@ -2219,20 +2219,25 @@ export const expenses = {
   },
 
   /**
-   * Delete an expense by ID
+   * Move an expense to Trash. Done on the server; an owner can restore it
+   * or delete it permanently from the Trash page.
    */
   delete: async (id: string) => {
-    // Delete related records first
-    await supabase.from("vouchers").delete().eq("expense_id", id);
-    await supabase.from("expense_history").delete().eq("expense_id", id);
-    await supabase.from("expense_comments").delete().eq("expense_id", id);
-
-    // Delete the expense
-    const { error } = await supabase.from("expense_new").delete().eq("id", id);
-    return { data: null, error };
+    try {
+      const res = await fetch("/api/trash/expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", expenseId: id }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { data: null, error: { message: body.error || "Failed to delete expense" } };
+      }
+      return { data: null, error: null };
+    } catch (e: any) {
+      return { data: null, error: { message: e?.message || "Failed to delete expense" } };
+    }
   },
-
-
 };
 
 // Vouchers functions
