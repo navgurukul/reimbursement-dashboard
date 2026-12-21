@@ -41,6 +41,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     records: rows.map((r) => ({
+      status: r.record_type === "expense" ? r.snapshot?.expense?.status ?? null : null,
       amount: r.record_type === "expense" ? r.snapshot?.expense?.amount ?? null : null,
       expenseDate: r.record_type === "expense" ? r.snapshot?.expense?.date ?? null : null,
       createdBy: r.record_type === "expense" ? nameOf(r.snapshot?.expense?.user_id) : null,

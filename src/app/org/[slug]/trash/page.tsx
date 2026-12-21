@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useOrgStore } from "@/store/useOrgStore";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
+import { ExpenseStatusBadge } from "@/components/ExpenseStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Card, CardContent } from "@/components/ui/card";
@@ -37,6 +38,7 @@ interface TrashRecord {
   role: string | null;
   expenseCount: number;
   amount: number | null;
+  status: string | null;
   expenseDate: string | null;
   createdBy: string | null;
   deletedBy: string | null;
@@ -55,7 +57,7 @@ function ActionButtons({
   onPick: (p: Pending) => void;
 }) {
   return (
-    <div className="flex justify-end gap-2">
+    <div className="flex justify-start gap-2">
       <Button size="sm" variant="outline" onClick={() => onPick({ action: "restore", item })}>
         <RotateCcw className="size-4" /> Restore
       </Button>
@@ -213,29 +215,31 @@ export default function TrashPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Expense</TableHead>
+                        <TableHead>Deleted</TableHead>
+                        <TableHead>Expense Type</TableHead>
                         <TableHead>Amount</TableHead>
                         <TableHead>Date of expense</TableHead>
+                        <TableHead>Status</TableHead>
                         <TableHead>Created by</TableHead>
                         <TableHead>Deleted by</TableHead>
-                        <TableHead>Deleted</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="text-left">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {expenses.map((e) => (
                         <TableRow key={e.id}>
-                          <TableCell className="font-medium">{e.title}</TableCell>
+                          <TableCell>{formatDate(e.deletedAt)}</TableCell>
+                          <TableCell>{e.title}</TableCell>
                           <TableCell>{e.amount != null ? `₹${e.amount}` : "—"}</TableCell>
                           <TableCell>
                             {e.expenseDate
                               ? new Date(e.expenseDate).toLocaleDateString("en-IN", { dateStyle: "medium" })
                               : "—"}
                           </TableCell>
+                          <TableCell>{e.status ? <ExpenseStatusBadge status={e.status} /> : "—"}</TableCell>
                           <TableCell>{e.createdBy || "—"}</TableCell>
                           <TableCell>{e.deletedBy || "—"}</TableCell>
-                          <TableCell>{formatDate(e.deletedAt)}</TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-left">
                             <ActionButtons item={e} onPick={openDialog} />
                           </TableCell>
                         </TableRow>
