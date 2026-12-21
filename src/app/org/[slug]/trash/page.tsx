@@ -183,7 +183,8 @@ export default function TrashPage() {
                         <TableHead>Role</TableHead>
                         <TableHead>Expenses</TableHead>
                         <TableHead>Deleted</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead>Deleted by</TableHead>
+                        <TableHead className="text-left">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -194,6 +195,7 @@ export default function TrashPage() {
                           <TableCell className="capitalize">{u.role || "member"}</TableCell>
                           <TableCell>{u.expenseCount}</TableCell>
                           <TableCell>{formatDate(u.deletedAt)}</TableCell>
+                          <TableCell>{u.deletedBy || "—"}</TableCell>
                           <TableCell className="text-right">
                             <ActionButtons item={u} onPick={openDialog} />
                           </TableCell>
