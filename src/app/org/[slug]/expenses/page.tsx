@@ -237,6 +237,7 @@ export default function ExpensesPage() {
     finance_rejected: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [statsLoading, setStatsLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [activeTab, setActiveTab] = useState<"my" | "pending" | "all">("my");
   const [showFilters, setShowFilters] = useState(false);
@@ -665,8 +666,11 @@ export default function ExpensesPage() {
   useEffect(() => {
     if (!orgId || !userId || !userRole) return;
     let cancelled = false;
+    // Clicking a tab re-fetches the counts; only the card numbers show a loader.
+    setStatsLoading(true);
     fetchExpenseStatusCounts(orgId, userId, statsScope).then(({ data, error }) => {
       if (cancelled) return;
+      setStatsLoading(false);
       if (error) {
         console.error("Failed to load expense counts:", error);
         return;
@@ -676,7 +680,7 @@ export default function ExpensesPage() {
     return () => {
       cancelled = true;
     };
-  }, [orgId, userId, userRole, statsScope, reloadKey]);
+  }, [orgId, userId, userRole, statsScope, reloadKey, activeTab]);
 
   // 4) Dropdown values — only fetched once the Filters panel is open, cached
   //    per tab scope.
@@ -994,34 +998,34 @@ export default function ExpensesPage() {
           <TabsContent key={t.value} value={t.value} className="space-y-4">
             {/* stats */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-              <StatCard label="Total Expense" value={stats.total} icon={Receipt} />
+              <StatCard label="Total Expense" value={statsLoading ? <Spinner className="size-6" /> : stats.total} icon={Receipt} />
               <StatCard
                 label="Manager Approved"
-                value={stats.approved}
+                value={statsLoading ? <Spinner className="size-6" /> : stats.approved}
                 icon={UserCheck}
                 tone="info"
               />
               <StatCard
                 label="Finance Approved"
-                value={stats.finance_approved}
+                value={statsLoading ? <Spinner className="size-6" /> : stats.finance_approved}
                 icon={BadgeCheck}
                 tone="success"
               />
               <StatCard
                 label="Expense Pending"
-                value={stats.pending}
+                value={statsLoading ? <Spinner className="size-6" /> : stats.pending}
                 icon={Clock}
                 tone="warning"
               />
               <StatCard
                 label="Manager Rejected"
-                value={stats.rejected}
+                value={statsLoading ? <Spinner className="size-6" /> : stats.rejected}
                 icon={XCircle}
                 tone="danger"
               />
               <StatCard
                 label="Finance Rejected"
-                value={stats.finance_rejected}
+                value={statsLoading ? <Spinner className="size-6" /> : stats.finance_rejected}
                 icon={Ban}
                 tone="danger"
               />
