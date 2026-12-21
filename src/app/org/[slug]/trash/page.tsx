@@ -77,23 +77,28 @@ export default function TrashPage() {
   const [restoreExpenses, setRestoreExpenses] = useState(true);
   const [busy, setBusy] = useState(false);
 
+  const [tab, setTab] = useState<"user" | "expense">("user");
+  const [counts, setCounts] = useState({ user: 0, expense: 0 });
+
+  // Loads the records of the open tab (plus both counts).
   const load = useCallback(async () => {
     if (!org?.id) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/trash?orgId=${org.id}`);
+      const res = await fetch(`/api/trash?orgId=${org.id}&type=${tab}`);
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Could not load Trash");
       setRecords(body.records);
+      setCounts(body.counts);
     } catch (e: any) {
       toast.error("Could not load Trash", { description: e.message });
     } finally {
       setLoading(false);
     }
-  }, [org?.id]);
+  }, [org?.id, tab]);
 
   useEffect(() => {
-    if (userRole === "owner") load();
+    if (userRole === "owner") void load();
     else if (userRole) setLoading(false);
   }, [userRole, load]);
 
@@ -133,6 +138,7 @@ export default function TrashPage() {
       toast.error("Action failed", { description: e.message });
     } finally {
       setBusy(false);
+      void load(); // also picks up partial restores
     }
   };
 
@@ -154,22 +160,25 @@ export default function TrashPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Trash"
+        title="Trash Details"
         description="Deleted users and expenses. Restore them, or delete them permanently."
       />
 
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <Spinner className="size-6" />
-        </div>
-      ) : (
-        <Tabs defaultValue="users">
+      {(
+        <Tabs
+          value={tab}
+          onValueChange={(v) => {
+            setRecords([]);
+            setLoading(true);
+            setTab(v as "user" | "expense");
+          }}
+        >
           <TabsList>
-            <TabsTrigger value="users">Users ({users.length})</TabsTrigger>
-            <TabsTrigger value="expenses">Expenses ({expenses.length})</TabsTrigger>
+            <TabsTrigger value="user">Users ({counts.user})</TabsTrigger>
+            <TabsTrigger value="expense">Expenses ({counts.expense})</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="users">
+          <TabsContent value="user">
             <Card className="py-0">
               <CardContent className="p-0">
                 <Table>
@@ -185,14 +194,21 @@ export default function TrashPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {users.length === 0 && (
+                      {loading && (
+                        <TableRow>
+                          <TableCell colSpan={7} className="h-24 text-center">
+                            <Spinner className="mx-auto size-5" />
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {!loading && users.length === 0 && (
                         <TableRow>
                           <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
                             No deleted users.
                           </TableCell>
                         </TableRow>
                       )}
-                      {users.map((u) => (
+                      {!loading && users.map((u) => (
                         <TableRow key={u.id}>
                           <TableCell className="font-medium">{u.title}</TableCell>
                           <TableCell>{u.subtitle || "—"}</TableCell>
@@ -211,7 +227,7 @@ export default function TrashPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="expenses">
+          <TabsContent value="expense">
             <Card className="py-0">
               <CardContent className="p-0">
                 <Table>
@@ -228,14 +244,21 @@ export default function TrashPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {expenses.length === 0 && (
+                      {loading && (
+                        <TableRow>
+                          <TableCell colSpan={8} className="h-24 text-center">
+                            <Spinner className="mx-auto size-5" />
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {!loading && expenses.length === 0 && (
                         <TableRow>
                           <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
                             No deleted expenses.
                           </TableCell>
                         </TableRow>
                       )}
-                      {expenses.map((e) => (
+                      {!loading && expenses.map((e) => (
                         <TableRow key={e.id}>
                           <TableCell>{formatDate(e.deletedAt)}</TableCell>
                           <TableCell>{e.title}</TableCell>
