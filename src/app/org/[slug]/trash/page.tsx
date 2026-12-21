@@ -139,7 +139,7 @@ export default function TrashPage() {
   if (userRole && userRole !== "owner") {
     return (
       <div className="space-y-6">
-        <PageHeader title="Trash" />
+        <PageHeader title="Trash Details" />
         <EmptyState title="Only owners can open Trash" />
       </div>
     );
@@ -155,7 +155,7 @@ export default function TrashPage() {
     <div className="space-y-6">
       <PageHeader
         title="Trash"
-        description="Deleted team members and expenses. Restore them, or delete them permanently. Permanent deletion can't be undone."
+        description="Deleted users and expenses. Restore them, or delete them permanently."
       />
 
       {loading ? (
@@ -170,12 +170,9 @@ export default function TrashPage() {
           </TabsList>
 
           <TabsContent value="users">
-            <Card>
+            <Card className="py-0">
               <CardContent className="p-0">
-                {users.length === 0 ? (
-                  <EmptyState title="No deleted users" />
-                ) : (
-                  <Table>
+                <Table>
                     <TableHeader>
                       <TableRow>
                         <TableHead>Name</TableHead>
@@ -188,6 +185,13 @@ export default function TrashPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
+                      {users.length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                            No deleted users.
+                          </TableCell>
+                        </TableRow>
+                      )}
                       {users.map((u) => (
                         <TableRow key={u.id}>
                           <TableCell className="font-medium">{u.title}</TableCell>
@@ -202,25 +206,21 @@ export default function TrashPage() {
                         </TableRow>
                       ))}
                     </TableBody>
-                  </Table>
-                )}
+                </Table>
               </CardContent>
             </Card>
           </TabsContent>
 
           <TabsContent value="expenses">
-            <Card>
+            <Card className="py-0">
               <CardContent className="p-0">
-                {expenses.length === 0 ? (
-                  <EmptyState title="No deleted expenses" />
-                ) : (
-                  <Table>
+                <Table>
                     <TableHeader>
                       <TableRow>
                         <TableHead>Deleted</TableHead>
-                        <TableHead>Expense Type</TableHead>
+                        <TableHead>Expense type</TableHead>
                         <TableHead>Amount</TableHead>
-                        <TableHead>Date of expense</TableHead>
+                        <TableHead>Date</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead>Created by</TableHead>
                         <TableHead>Deleted by</TableHead>
@@ -228,6 +228,13 @@ export default function TrashPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
+                      {expenses.length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                            No deleted expenses.
+                          </TableCell>
+                        </TableRow>
+                      )}
                       {expenses.map((e) => (
                         <TableRow key={e.id}>
                           <TableCell>{formatDate(e.deletedAt)}</TableCell>
@@ -247,8 +254,7 @@ export default function TrashPage() {
                         </TableRow>
                       ))}
                     </TableBody>
-                  </Table>
-                )}
+                </Table>
               </CardContent>
             </Card>
           </TabsContent>
