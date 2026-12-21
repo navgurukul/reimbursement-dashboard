@@ -36,6 +36,10 @@ interface TrashRecord {
   deletedAt: string;
   role: string | null;
   expenseCount: number;
+  amount: number | null;
+  expenseDate: string | null;
+  createdBy: string | null;
+  deletedBy: string | null;
 }
 
 type Pending = { action: "restore" | "purge"; item: TrashRecord };
@@ -210,7 +214,10 @@ export default function TrashPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Expense</TableHead>
-                        <TableHead>Details</TableHead>
+                        <TableHead>Amount</TableHead>
+                        <TableHead>Date of expense</TableHead>
+                        <TableHead>Created by</TableHead>
+                        <TableHead>Deleted by</TableHead>
                         <TableHead>Deleted</TableHead>
                         <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
@@ -219,7 +226,14 @@ export default function TrashPage() {
                       {expenses.map((e) => (
                         <TableRow key={e.id}>
                           <TableCell className="font-medium">{e.title}</TableCell>
-                          <TableCell>{e.subtitle || "—"}</TableCell>
+                          <TableCell>{e.amount != null ? `₹${e.amount}` : "—"}</TableCell>
+                          <TableCell>
+                            {e.expenseDate
+                              ? new Date(e.expenseDate).toLocaleDateString("en-IN", { dateStyle: "medium" })
+                              : "—"}
+                          </TableCell>
+                          <TableCell>{e.createdBy || "—"}</TableCell>
+                          <TableCell>{e.deletedBy || "—"}</TableCell>
                           <TableCell>{formatDate(e.deletedAt)}</TableCell>
                           <TableCell className="text-right">
                             <ActionButtons item={e} onPick={openDialog} />
